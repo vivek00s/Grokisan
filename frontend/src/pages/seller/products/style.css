@@ -1,0 +1,22 @@
+/* ===== Seller products page ===== */
+.seller-list-toolbar { margin: 16px 0 10px; }
+.seller-search {
+  padding: 9px 12px; border: 1px solid #cdd9cf; border-radius: 8px; width: 280px; max-width: 100%;
+}
+.seller-search:focus { outline: none; border-color: #2e7d32; box-shadow: 0 0 0 3px rgba(46,125,50,.12); }
+
+.approval-pill {
+  display: inline-block; padding: 3px 10px; border-radius: 999px;
+  font-size: .72rem; font-weight: 700; letter-spacing: .3px;
+}
+.approval-pill.approved { background: #e7f6e9; color: #2e7d32; }
+.approval-pill.pending { background: #fff4e5; color: #c77700; }
+.approval-pill.rejected { background: #fdecea; color: #c62828; }
+
+/* Live / out-of-stock status pills on seller product tables */
+.status-pill {
+  display: inline-block; padding: 3px 10px; border-radius: 999px;
+  font-size: .72rem; font-weight: 700; letter-spacing: .3px;
+}
+.status-pill.active { background: #e7f6e9; color: #2e7d32; }
+.status-pill.deactivated { background: #eceff1; color: #607d8b; }

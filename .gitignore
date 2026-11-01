@@ -1,0 +1,64 @@
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### Secrets / local env (NEVER commit) ###
+.env
+.env.local
+*.env
+# ...but keep the documented template (no real secrets).
+!.env.example
+
+### Frontend ###
+frontend/node_modules/
+frontend/dist/
+
+### Local logs / temp files from development (NEVER commit) ###
+# Any .log file anywhere (build/run/install logs captured during development).
+*.log
+# Scratch text dumps created while building/debugging.
+*-out.txt
+build-out.txt
+build2.txt
+push2.txt
+compile-out.txt
+npmlog.txt
+buildlog.txt
+install24.txt
+vite-build.txt
+classes.txt
+health.log
+gitcheck.txt
+gitstage.txt
+gitpush.txt
+verify-flows.ps1

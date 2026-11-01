@@ -1,0 +1,123 @@
+/* ===== Seller Login Page ===== */
+.seller-auth-page {
+  min-height: 70vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+}
+
+.seller-auth-card {
+  width: 100%;
+  max-width: 440px;
+  background: #fff;
+  border: 1px solid #e2e9e3;
+  border-radius: 14px;
+  padding: 38px 34px;
+  box-shadow: 0 4px 20px rgba(15, 45, 74, 0.08);
+}
+
+.seller-auth-badge {
+  display: inline-block;
+  background: #eef7ee;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  margin-bottom: 12px;
+}
+
+.seller-auth-title {
+  margin: 0 0 6px;
+  font-size: 1.65rem;
+  font-weight: 800;
+  color: #0f2d4a;
+}
+
+.seller-auth-sub {
+  font-size: 0.9rem;
+  color: #64748b;
+  margin-bottom: 22px;
+}
+
+.seller-auth-label {
+  display: block;
+  font-size: .84rem;
+  font-weight: 600;
+  color: #37473b;
+  margin-bottom: 6px;
+}
+
+.seller-auth-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 13px;
+  border: 1px solid #cdd9cf;
+  border-radius: 8px;
+  font-size: .95rem;
+  margin-bottom: 18px;
+}
+.seller-auth-input:focus {
+  outline: none;
+  border-color: #2e7d32;
+  box-shadow: 0 0 0 3px rgba(46,125,50,.12);
+}
+
+.seller-auth-error {
+  color: #c62828;
+  background: #fdecea;
+  border: 1px solid #f6cfca;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: .85rem;
+  margin: 0 0 16px;
+}
+
+.seller-auth-btn {
+  width: 100%;
+  padding: 12px;
+  background: #2e7d32;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s;
+}
+.seller-auth-btn:hover { background: #236327; }
+.seller-auth-btn:disabled { opacity: .7; cursor: default; }
+
+.seller-auth-foot {
+  margin: 22px 0 0;
+  text-align: center;
+  border-top: 1px solid #edf2f7;
+  padding-top: 18px;
+}
+.seller-register-prompt {
+  font-size: .9rem;
+  color: #475569;
+  margin-bottom: 12px;
+}
+.seller-auth-link {
+  color: #15803d;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.seller-auth-link:hover { text-decoration: underline; color: #166534; }
+
+.seller-demo-hint {
+  display: inline-block;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #64748b;
+}
+.seller-demo-hint code {
+  color: #0f2d4a;
+  font-weight: 700;
+}
