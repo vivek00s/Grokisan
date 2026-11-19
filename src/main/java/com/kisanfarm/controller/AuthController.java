@@ -2,6 +2,7 @@ package com.kisanfarm.controller;
 
 import com.kisanfarm.model.User;
 import com.kisanfarm.service.AuthService;
+import com.kisanfarm.service.BuyerLoginStore;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,8 +22,21 @@ public class AuthController {
 
     private final AuthService authService;
 
-    public AuthController(AuthService authService) {
+    private final BuyerLoginStore buyerLogins;
+
+    public AuthController(AuthService authService, BuyerLoginStore buyerLogins) {
+        this.buyerLogins = buyerLogins;
         this.authService = authService;
+    }
+
+    @GetMapping("/session")
+    public ResponseEntity<Map<String, String>> session(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return buyerLogins.mobileFor(authorization)
+                .map(mobile -> ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                        .body(Map.of("mobile", mobile)))
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("message", "Your login has expired.")));
     }
 
     @PostMapping("/send-otp")
@@ -61,6 +75,7 @@ public class AuthController {
         AuthService.VerifyResult result = authService.verifyOtp(mobile, code);
 
         User u = result.user();
+        buyerLogins.remember(result.token(), u.getMobile());
         Map<String, Object> user = new HashMap<>();
         user.put("id", u.getId());
         user.put("mobile", u.getMobile());

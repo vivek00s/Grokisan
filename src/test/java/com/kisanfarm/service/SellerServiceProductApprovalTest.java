@@ -60,17 +60,24 @@ class SellerServiceProductApprovalTest {
         existing.setId(42L);
         existing.setSellerId(7L);
         existing.setApprovalStatus("APPROVED");
+        existing.setImageUrl("/uploads/product-images/old.jpg");
+        existing.setImages("[\"/uploads/product-images/old.jpg\"]");
         when(productDao.findById(42L)).thenReturn(Optional.of(existing));
 
         Product update = new Product();
         update.setName("Updated Rice");
         update.setPrice(new BigDecimal("30.00"));
+        update.setImageUrl("/uploads/product-images/cover.jpg");
+        update.setImages("[\"/uploads/product-images/cover.jpg\",\"/uploads/product-images/side.jpg\"]");
 
         Product saved = sellerService.updateProduct(7L, 42L, update);
 
         assertThat(saved.getName()).isEqualTo("Updated Rice");
         assertThat(saved.getApprovalStatus()).isEqualTo("PENDING");
         assertThat(saved.getSellerId()).isEqualTo(7L);
+        assertThat(saved.getImageUrl()).isEqualTo("/uploads/product-images/cover.jpg");
+        assertThat(saved.getImageList()).containsExactly(
+                "/uploads/product-images/cover.jpg", "/uploads/product-images/side.jpg");
         verify(productDao).update(existing);
     }
 

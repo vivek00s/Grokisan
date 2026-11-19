@@ -58,6 +58,52 @@ public class Product {
     private java.sql.Timestamp reviewedAt;
     private java.sql.Timestamp createdAt;
 
+    // --- Media & Farmer Guide ---
+    private String images;
+    private String videoUrl;
+    private String dosage;
+    private String applicationMethod;
+    private String targetCrops;
+    private String usageInstructions;
+    private String precautions;
+
+    /**
+     * Parse images JSON array (e.g. ["url1","url2"]) or fallback comma-separated string,
+     * ensuring imageUrl is included.
+     */
+    public java.util.List<String> getImageList() {
+        java.util.LinkedHashSet<String> list = new java.util.LinkedHashSet<>();
+        if (imageUrl != null && !imageUrl.isBlank()) {
+            list.add(imageUrl.trim());
+        }
+        if (images != null && !images.isBlank()) {
+            String trimmed = images.trim();
+            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                try {
+                    com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                    java.util.List<String> parsed = mapper.readValue(trimmed, new com.fasterxml.jackson.core.type.TypeReference<java.util.List<String>>() {});
+                    if (parsed != null) {
+                        for (String s : parsed) {
+                            if (s != null && !s.isBlank()) list.add(s.trim());
+                        }
+                    }
+                } catch (Exception ignored) {
+                    String inside = trimmed.substring(1, trimmed.length() - 1);
+                    for (String part : inside.split(",")) {
+                        String clean = part.replace("\"", "").replace("'", "").trim();
+                        if (!clean.isEmpty()) list.add(clean);
+                    }
+                }
+            } else {
+                for (String part : trimmed.split(",")) {
+                    String clean = part.replace("\"", "").replace("'", "").trim();
+                    if (!clean.isEmpty()) list.add(clean);
+                }
+            }
+        }
+        return new java.util.ArrayList<>(list);
+    }
+
     /**
      * Price the buyer actually pays:
      *   - if an offer is active and has a price, use the offer price;

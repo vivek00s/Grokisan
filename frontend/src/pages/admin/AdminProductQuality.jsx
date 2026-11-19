@@ -1,3 +1,4 @@
+import FarmerVideoPlayer from '../../components/FarmerVideoPlayer'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import AdminLayout from '../../components/AdminLayout'
 import ProductImage from '../../components/ProductImage'
@@ -55,6 +56,32 @@ export default function AdminProductQuality() {
 
   // Modals state
   const [reviewModalProduct, setReviewModalProduct] = useState(null)
+  const [modalPreviewImg, setModalPreviewImg] = useState('')
+
+  useEffect(() => {
+    if (reviewModalProduct?.imageUrl) {
+      setModalPreviewImg(reviewModalProduct.imageUrl)
+    } else {
+      setModalPreviewImg('')
+    }
+  }, [reviewModalProduct])
+
+  const modalGalleryImages = useMemo(() => {
+    if (!reviewModalProduct) return []
+    const list = []
+    if (reviewModalProduct.images) {
+      try {
+        const p = JSON.parse(reviewModalProduct.images)
+        if (Array.isArray(p)) list.push(...p)
+      } catch {
+        list.push(...String(reviewModalProduct.images).split(',').map((s) => s.trim()).filter(Boolean))
+      }
+    }
+    if (reviewModalProduct.imageUrl && !list.includes(reviewModalProduct.imageUrl)) {
+      list.unshift(reviewModalProduct.imageUrl)
+    }
+    return [...new Set(list.filter(Boolean))]
+  }, [reviewModalProduct])
   const [rejectModalProduct, setRejectModalProduct] = useState(null)
   const [rejectionReason, setRejectionReason] = useState('')
   const [rejectError, setRejectError] = useState('')
@@ -594,16 +621,24 @@ export default function AdminProductQuality() {
 
               {/* Product Visual & Basic Info */}
               <div className="qa-modal-grid">
-                <div className="qa-modal-img-wrap">
-                  {reviewModalProduct.imageUrl ? (
-                    <ProductImage src={reviewModalProduct.imageUrl} alt={reviewModalProduct.name} />
-                  ) : (
-                    <div style={{ textAlign: 'center', color: '#c0392b', padding: 12 }}>
-                      <ImageIcon size={32} />
-                      <div style={{ fontSize: 12, fontWeight: 700, marginTop: 6 }}>No Image Uploaded</div>
-                    </div>
-                  )}
-                </div>
+                <section aria-label="Submitted product photos">
+                  <h4>Product photos ({modalGalleryImages.length})</h4>
+                  {modalGalleryImages.length > 0 ? (
+                    <>
+                      <div className="qa-photo-preview">
+                        <ProductImage src={modalPreviewImg || modalGalleryImages[0]} alt={reviewModalProduct.name} style={{ objectFit: 'contain' }} />
+                      </div>
+                      <div className="qa-photo-thumbs">
+                        {modalGalleryImages.map((url, index) => (
+                          <button type="button" key={url} onClick={() => setModalPreviewImg(url)}
+                            aria-label={`View photo ${index + 1}`} aria-pressed={(modalPreviewImg || modalGalleryImages[0]) === url}>
+                            <ProductImage src={url} alt="" style={{ objectFit: 'contain' }} />
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : <p>No photos submitted.</p>}
+                </section>
 
                 <div className="qa-info-grid">
                   <div className="qa-info-item">
@@ -688,6 +723,22 @@ export default function AdminProductQuality() {
               </div>
 
               {/* Description & Specifications */}
+              <div className={reviewModalProduct.videoUrl ? 'qa-video-guide' : undefined}>
+                {reviewModalProduct.videoUrl && (
+                  <FarmerVideoPlayer key={reviewModalProduct.videoUrl} videoUrl={reviewModalProduct.videoUrl} compact />
+                )}
+                <div className="qa-guide-details">
+                  {[
+                    ['How to use', reviewModalProduct.usageInstructions],
+                    ['Safety precautions', reviewModalProduct.precautions],
+                    ['Dosage', reviewModalProduct.dosage],
+                    ['Application method', reviewModalProduct.applicationMethod],
+                    ['Target crops', reviewModalProduct.targetCrops],
+                  ].map(([label, value]) => value && (
+                    <section key={label}><h4>{label}</h4><p className="qa-submitted-text">{value}</p></section>
+                  ))}
+                </div>
+              </div>
               {reviewModalProduct.description && (
                 <div style={{ marginBottom: 14 }}>
                   <span className="qa-info-label">Product Description</span>

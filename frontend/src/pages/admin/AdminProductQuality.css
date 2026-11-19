@@ -389,7 +389,7 @@
 }
 .qa-modal-box {
   width: 100%;
-  max-width: 680px;
+  max-width: 960px;
   max-height: 90vh;
   overflow-y: auto;
   background: #fff;
@@ -436,26 +436,47 @@
 /* Modal Content Details */
 .qa-modal-grid {
   display: grid;
-  grid-template-columns: 180px 1fr;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 20px;
   margin-bottom: 20px;
 }
-.qa-modal-img-wrap {
-  width: 100%;
-  height: 180px;
+.qa-photo-preview {
+  height: clamp(200px, 36vh, 400px);
+  background: #f7f9fa;
+  border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
-  border: 1px solid var(--border);
-  background: #f7f9fa;
+}
+.qa-photo-thumbs {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
 }
-.qa-modal-img-wrap img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.qa-photo-thumbs button {
+  width: 64px;
+  height: 64px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: white;
+  cursor: pointer;
 }
+.qa-photo-thumbs button[aria-pressed="true"] { border: 2px solid #2e7d32; }
+.qa-video-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  margin-bottom: 20px;
+}
+.qa-guide-details section { margin-bottom: 16px; }
+.qa-guide-details h4 { margin: 0 0 6px; }
+.qa-guide-details p { margin: 0; line-height: 1.5; }
+@media (max-width: 680px) {
+  .qa-video-guide { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+.qa-submitted-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .qa-missing-alert {
   padding: 12px 14px;
   border-radius: 8px;

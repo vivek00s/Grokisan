@@ -15,11 +15,21 @@ export async function confirmPayment(orderNumber, providerPaymentId, signature) 
 }
 
 export async function getOrder(orderNumber) {
-  const res = await api.get(`/orders/${orderNumber}`)
+  const res = await api.get(`/orders/${encodeURIComponent(orderNumber)}`)
   return res.data
 }
 
 export async function myOrders(mobile) {
   const res = await api.get('/orders', { params: { mobile } })
+  return res.data
+}
+
+export async function getOrderTracking(orderNumber) {
+  const res = await api.get(`/orders/${encodeURIComponent(orderNumber)}/tracking`)
+  return res.data
+}
+
+export async function retryOrderDispatch(orderNumber) {
+  const res = await api.post(`/delivery/orders/${encodeURIComponent(orderNumber)}/retry-dispatch`)
   return res.data
 }

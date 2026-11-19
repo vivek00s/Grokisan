@@ -1,5 +1,7 @@
 package com.kisanfarm.controller;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kisanfarm.model.Product;
 import com.kisanfarm.model.Seller;
 import com.kisanfarm.service.FileStorageService;
@@ -37,12 +39,14 @@ public class SellerController {
     private final SellerService sellerService;
     private final SellerTokenGuard sellerGuard;
     private final FileStorageService fileStorage;
+    private final ObjectMapper objectMapper;
 
     public SellerController(SellerService sellerService, SellerTokenGuard sellerGuard,
-                           FileStorageService fileStorage) {
+                           FileStorageService fileStorage, ObjectMapper objectMapper) {
         this.sellerService = sellerService;
         this.sellerGuard = sellerGuard;
         this.fileStorage = fileStorage;
+        this.objectMapper = objectMapper;
     }
 
     // ---------------- Registration + login ----------------
@@ -202,17 +206,33 @@ public class SellerController {
 
     // ---------------- mapping helpers ----------------
 
-    private static Product fromBody(Map<String, Object> b) {
+    private Product fromBody(Map<String, Object> b) {
         Product p = new Product();
         p.setName(str(b.get("name")));
         p.setDescription(str(b.get("description")));
         p.setBrand(str(b.get("brand")));
         p.setImageUrl(str(b.get("imageUrl")));
+        if (b.get("images") instanceof List<?> images) {
+            if (images.stream().anyMatch(image -> !(image instanceof String))) {
+                throw new SellerService.SellerException("Product photos must be image URLs.");
+            }
+            try {
+                p.setImages(objectMapper.writeValueAsString(images));
+            } catch (JsonProcessingException e) {
+                throw new SellerService.SellerException("Could not save product photos.");
+            }
+            if (!p.hasImage()) {
+                p.getImageList().stream().findFirst().ifPresent(p::setImageUrl);
+            }
+        }
         p.setSku(str(b.get("sku")));
         if (b.get("categoryId") != null) p.setCategoryId(toLong(b.get("categoryId")));
         p.setCategory(str(b.get("category")));
         p.setSubcategory(str(b.get("subcategory")));
         p.setSpecifications(str(b.get("specifications")));
+        p.setVideoUrl(str(b.get("videoUrl")));
+        p.setUsageInstructions(str(b.get("usageInstructions")));
+        p.setPrecautions(str(b.get("precautions")));
         if (b.get("price") != null) p.setPrice(new BigDecimal(String.valueOf(b.get("price"))));
         if (b.get("discountPercent") != null) p.setDiscountPercent(new BigDecimal(String.valueOf(b.get("discountPercent"))));
         if (b.get("stockQuantity") != null) p.setStockQuantity(toInt(b.get("stockQuantity")));
@@ -228,6 +248,7 @@ public class SellerController {
         m.put("description", p.getDescription());
         m.put("brand", p.getBrand());
         m.put("imageUrl", p.getImageUrl());
+        m.put("imageList", p.getImageList());
         m.put("categoryId", p.getCategoryId());
         m.put("price", p.getPrice());
         m.put("discountPercent", p.getDiscountPercent());
@@ -238,6 +259,9 @@ public class SellerController {
         m.put("category", p.getCategory());
         m.put("subcategory", p.getSubcategory());
         m.put("specifications", p.getSpecifications());
+        m.put("videoUrl", p.getVideoUrl());
+        m.put("usageInstructions", p.getUsageInstructions());
+        m.put("precautions", p.getPrecautions());
         m.put("hasImage", p.hasImage());
         m.put("rejectionReason", p.getRejectionReason());
         m.put("reviewedBy", p.getReviewedBy());

@@ -82,7 +82,7 @@ export default function VerifyOtp() {
     try {
       const result = await verifyOtp(mobile, code)
       saveAuth(result) // { token, user }
-      navigate('/', { replace: true })
+      navigate(location.state?.returnTo === '/orders' ? '/orders' : '/', { replace: true })
     } catch (err) {
       setError(err?.response?.data?.message || 'Invalid or expired OTP. Please try again.')
     } finally {

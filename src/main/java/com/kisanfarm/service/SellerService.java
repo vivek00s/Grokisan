@@ -238,6 +238,10 @@ public class SellerService {
         existing.setDescription(incoming.getDescription());
         existing.setBrand(incoming.getBrand());
         existing.setImageUrl(incoming.getImageUrl());
+        if (incoming.getImages() != null) existing.setImages(incoming.getImages());
+        if (incoming.getVideoUrl() != null) existing.setVideoUrl(incoming.getVideoUrl());
+        if (incoming.getUsageInstructions() != null) existing.setUsageInstructions(incoming.getUsageInstructions());
+        if (incoming.getPrecautions() != null) existing.setPrecautions(incoming.getPrecautions());
         existing.setCategoryId(incoming.getCategoryId());
         existing.setCategory(incoming.getCategory());
         existing.setSubcategory(incoming.getSubcategory());

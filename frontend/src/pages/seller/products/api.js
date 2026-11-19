@@ -34,3 +34,15 @@ export async function uploadProductImage(file) {
   })
   return res.data
 }
+
+export async function uploadProductVideo(file) {
+  const fd = new FormData()
+  fd.append('video', file)
+  const res = await api.post('/seller/products/upload-video', fd, {
+    headers: {
+      ...h().headers,
+      'Content-Type': undefined,
+    },
+  })
+  return res.data
+}
