@@ -28,6 +28,16 @@ public class Seller {
     private String businessName;
     private String businessAddress;
 
+    // Structured pickup warehouse details (for Shiprocket pickup registration)
+    private String pickupLocation;
+    private String pickupAddress;
+    private String pickupCity;
+    private String pickupState;
+    private String pickupPincode;
+    private String pickupPhone;
+    private Boolean shiprocketPickupRegistered;
+    private String shiprocketPickupError;
+
     // Identity / verification (AgriBegri model)
     private String aadhaarLast4;
     private String aadhaarHash;

@@ -21,11 +21,13 @@ import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminProducts from './pages/admin/AdminProducts'
 import AdminProductQuality from './pages/admin/AdminProductQuality'
 import AdminSellers from './pages/admin/AdminSellers'
+import AdminShipments from './pages/admin/AdminShipments'
 import AdminRoute from './components/AdminRoute'
 import SellerRegister from './pages/seller/register'
 import SellerLogin from './pages/seller/login'
 import SellerDashboard from './pages/seller/dashboard'
 import SellerProducts from './pages/seller/products'
+import SellerShipments from './pages/seller/shipments'
 import RequireSeller from './components/RequireSeller'
 
 export default function App() {
@@ -122,6 +124,7 @@ export default function App() {
         <Route path="/seller/login" element={<SellerLogin />} />
         <Route path="/seller/dashboard" element={<RequireSeller><SellerDashboard /></RequireSeller>} />
         <Route path="/seller/products" element={<RequireSeller><SellerProducts /></RequireSeller>} />
+        <Route path="/seller/shipments" element={<RequireSeller><SellerShipments /></RequireSeller>} />
 
         {/* ---------- Admin ---------- */}
         <Route path="/admin/login" element={<AdminLogin />} />
@@ -129,6 +132,7 @@ export default function App() {
         <Route path="/admin/products" element={<AdminRoute><AdminProducts /></AdminRoute>} />
         <Route path="/admin/product-quality" element={<AdminRoute><AdminProductQuality /></AdminRoute>} />
         <Route path="/admin/sellers" element={<AdminRoute><AdminSellers /></AdminRoute>} />
+        <Route path="/admin/shipments" element={<AdminRoute><AdminShipments /></AdminRoute>} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

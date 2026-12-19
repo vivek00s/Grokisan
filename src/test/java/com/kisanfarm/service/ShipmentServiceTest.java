@@ -223,4 +223,14 @@ class ShipmentServiceTest {
                 "2026-11-12 09:00:00", null, null);
         verify(orderDao).updateStatuses(40L, "SHIPPED", "SUCCESS");
     }
+
+    @Test
+    void handleWebhook_failsClosedWhenShiprocketSecretMissing() {
+        when(deliveryProvider.name()).thenReturn("shiprocket");
+        ShipmentService svc = createService(true, "");
+
+        assertThatThrownBy(() -> svc.handleWebhook(null, Map.of("awb", "AWB1")))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("not configured");
+    }
 }

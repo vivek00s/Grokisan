@@ -17,9 +17,6 @@ import {
   getDefaultAddress,
 } from '../services/addressService'
 
-const DELIVERY_CHARGE = 49
-const FREE_DELIVERY_THRESHOLD = 499
-
 function money(v) {
   return '₹' + Number(v || 0).toLocaleString('en-IN')
 }
@@ -31,7 +28,7 @@ const EMPTY_ADDRESS = {
 export default function Checkout() {
   const navigate = useNavigate()
   const user = getUser()
-  const [items, setItems] = useState(getCart())
+  const [items] = useState(getCart())
   const [savedAddresses, setSavedAddresses] = useState([])
   const [selectedAddressId, setSelectedAddressId] = useState(null)
   const [useNewAddress, setUseNewAddress] = useState(false)
@@ -44,12 +41,12 @@ export default function Checkout() {
     mobile: user?.mobile || '',
     name: user?.name || '',
   }))
+  const [paymentMethod, setPaymentMethod] = useState('ONLINE') // 'ONLINE' | 'COD'
   const [step, setStep] = useState(1) // 1=address, 2=review+pay
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [pinCheck, setPinCheck] = useState({ loading: false, result: null, error: '' })
 
-  // Fetch saved addresses if user is logged in
   useEffect(() => {
     if (!user?.mobile) return
     getAddresses(user.mobile).then((list) => {
@@ -80,13 +77,11 @@ export default function Checkout() {
   }, [navigate])
 
   const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0)
-  const isFree = subtotal >= FREE_DELIVERY_THRESHOLD || Boolean(pinCheck.result?.freeDelivery)
-  const delivery = isFree
-    ? 0
-    : (pinCheck.result?.serviceableCount > 0 && pinCheck.result?.totalShippingCharge != null
-        ? Number(pinCheck.result.totalShippingCharge)
-        : DELIVERY_CHARGE)
-  const total = subtotal + delivery
+  const hasQuote = Boolean(pinCheck.result && pinCheck.result.serviceableCount > 0 && pinCheck.result.totalShippingCharge != null)
+  const isFree = Boolean(pinCheck.result?.freeDelivery)
+  const delivery = hasQuote ? (isFree ? 0 : Number(pinCheck.result.totalShippingCharge)) : null
+  const total = subtotal + (delivery ?? 0)
+  const codAllowed = Boolean(pinCheck.result?.allServiceable && pinCheck.result?.codAvailable)
 
   useEffect(() => {
     const pin = String(address.pincode || '').trim()
@@ -96,7 +91,7 @@ export default function Checkout() {
     }
     let cancelled = false
     setPinCheck({ loading: true, result: null, error: '' })
-    checkCartServiceability({ pincode: pin, items, subtotal })
+    checkCartServiceability({ pincode: pin, items, subtotal, cod: paymentMethod === 'COD' })
       .then((res) => {
         if (cancelled) return
         setPinCheck({ loading: false, result: res, error: '' })
@@ -105,6 +100,9 @@ export default function Checkout() {
         }
         if (res.city) {
           setAddress((prev) => (prev.city ? prev : { ...prev, city: res.city }))
+        }
+        if (paymentMethod === 'COD' && !res.codAvailable) {
+          setPaymentMethod('ONLINE')
         }
       })
       .catch((err) => {
@@ -116,7 +114,7 @@ export default function Checkout() {
         })
       })
     return () => { cancelled = true }
-  }, [address.pincode, items, subtotal])
+  }, [address.pincode, items, subtotal, paymentMethod])
 
   const unserviceableNames = (pinCheck.result?.items || [])
     .filter((i) => !i.serviceable)
@@ -179,7 +177,6 @@ export default function Checkout() {
       return
     }
 
-    // If adding a new address and user wanted it saved, persist to their addresses
     if (useNewAddress && saveToProfile && user?.mobile) {
       try {
         await saveAddress({
@@ -195,7 +192,6 @@ export default function Checkout() {
     setStep(2)
   }
 
-  // Open Razorpay Checkout and resolve with { paymentId, signature } on success.
   function openRazorpay(res) {
     return new Promise((resolve, reject) => {
       if (!window.Razorpay) {
@@ -203,9 +199,9 @@ export default function Checkout() {
         return
       }
       const rzp = new window.Razorpay({
-        key: res.clientSecret, // public Key ID (never the secret)
-        order_id: res.providerPaymentId, // Razorpay order id from the backend
-        amount: Math.round(Number(res.amount) * 100), // paise, for display only
+        key: res.clientSecret,
+        order_id: res.providerPaymentId,
+        amount: Math.round(Number(res.amount) * 100),
         currency: 'INR',
         name: 'GrowKisan',
         description: `Order ${res.orderNumber}`,
@@ -216,24 +212,6 @@ export default function Checkout() {
         },
         notes: { order_number: res.orderNumber },
         theme: { color: '#2e7d32' },
-        config: {
-          display: {
-            blocks: {
-              upiBlock: {
-                name: 'Pay using UPI',
-                instruments: [{ method: 'upi' }],
-              },
-            },
-            sequence: ['block.upiBlock'],
-            preferences: { show_default_blocks: true },
-          },
-        },
-        method: {
-          upi: true,
-          card: true,
-          netbanking: true,
-          wallet: true,
-        },
         handler: (r) =>
           resolve({ paymentId: r.razorpay_payment_id, signature: r.razorpay_signature }),
         modal: {
@@ -246,12 +224,18 @@ export default function Checkout() {
     })
   }
 
-  async function pay() {
+  async function placeOrder() {
     setBusy(true)
     setError('')
     try {
       const cartLines = items.map((i) => ({ productId: i.productId, quantity: i.quantity }))
-      const res = await checkout(cartLines, address)
+      const res = await checkout(cartLines, address, paymentMethod)
+
+      if (paymentMethod === 'COD' || res.paymentMethod === 'COD' || res.provider === 'cod') {
+        clearCart()
+        navigate('/order-success', { state: { order: res.order }, replace: true })
+        return
+      }
 
       if (res.provider === 'razorpay') {
         const { paymentId, signature } = await openRazorpay(res)
@@ -267,7 +251,6 @@ export default function Checkout() {
         return
       }
 
-      // Mock provider: confirm immediately.
       const order = await confirmPayment(res.orderNumber, res.providerPaymentId)
       clearCart()
       navigate('/order-success', { state: { order }, replace: true })
@@ -291,7 +274,6 @@ export default function Checkout() {
         <section className="checkout-main">
           {step === 1 ? (
             <div className="checkout-address-section">
-              {/* If user has saved addresses, show Amazon/Flipkart selectable address cards */}
               {savedAddresses.length > 0 && (
                 <div className="checkout-saved-addresses-block">
                   <div className="checkout-block-header">
@@ -352,7 +334,6 @@ export default function Checkout() {
                 </div>
               )}
 
-              {/* Form for new address or if user clicked "Deliver to different address" */}
               {(useNewAddress || savedAddresses.length === 0) && (
                 <form className="address-form" onSubmit={continueToReview}>
                   <div className="checkout-form-header">
@@ -386,7 +367,7 @@ export default function Checkout() {
                       )}
                       {pinCheck.result && pinCheck.result.allServiceable && (
                         <span className="checkout-pin-status ok">
-                          ✓ {pinCheck.result.message}
+                          ✓ {pinCheck.result.message} • Shipping: {delivery === 0 ? 'FREE' : money(delivery)}
                         </span>
                       )}
                       {pinCheck.result && !pinCheck.result.allServiceable && (
@@ -463,11 +444,54 @@ export default function Checkout() {
                 ))}
               </div>
 
+              {/* Payment Method Selector */}
+              <div style={{ margin: '18px 0', padding: 14, border: '1px solid var(--border)', borderRadius: 10, background: '#fafcfa' }}>
+                <div style={{ fontWeight: 700, marginBottom: 10, color: 'var(--navy)' }}>Select Payment Method</div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', cursor: 'pointer' }}>
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    checked={paymentMethod === 'ONLINE'}
+                    onChange={() => setPaymentMethod('ONLINE')}
+                  />
+                  <span>
+                    <strong>Pay Online</strong> (UPI, Card, Net Banking, Wallet)
+                  </span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', cursor: codAllowed ? 'pointer' : 'not-allowed', opacity: codAllowed ? 1 : 0.55 }}>
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    checked={paymentMethod === 'COD'}
+                    disabled={!codAllowed}
+                    onChange={() => setPaymentMethod('COD')}
+                  />
+                  <span>
+                    <strong>Cash on Delivery (COD)</strong>{' '}
+                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      {pinCheck.loading
+                        ? '(checking availability...)'
+                        : codAllowed
+                          ? '— Pay when your order arrives'
+                          : '— Not available for this pincode'}
+                    </span>
+                  </span>
+                </label>
+              </div>
+
               {error && <p className="form-error">{error}</p>}
-              <button className="btn btn-success btn-block" onClick={pay} disabled={busy}>
-                {busy ? 'PROCESSING...' : `PAY ${money(total)}`}
+              <button className="btn btn-success btn-block" onClick={placeOrder} disabled={busy || pinCheck.loading}>
+                {busy
+                  ? 'PROCESSING...'
+                  : paymentMethod === 'COD'
+                    ? `PLACE COD ORDER (${money(total)})`
+                    : `PAY ${money(total)}`}
               </button>
-              <p className="summary-note">🔒 100% Secure payment. Encrypted transaction.</p>
+              <p className="summary-note">
+                {paymentMethod === 'COD'
+                  ? 'Order is confirmed immediately and dispatched by the seller. Pay cash at delivery.'
+                  : '🔒 100% Secure payment. Encrypted transaction.'}
+              </p>
             </div>
           )}
         </section>
@@ -481,7 +505,23 @@ export default function Checkout() {
               <span>{pinCheck.result.estimatedDeliveryDate}</span>
             </div>
           )}
-          <div className="summary-row"><span>Delivery</span><span>{delivery === 0 ? 'FREE' : money(delivery)}</span></div>
+          <div className="summary-row">
+            <span>Shipping</span>
+            <span>
+              {pinCheck.loading
+                ? 'Calculating…'
+                : delivery == null
+                  ? '—'
+                  : delivery === 0
+                    ? 'FREE'
+                    : money(delivery)}
+            </span>
+          </div>
+          {pinCheck.result?.items?.length > 1 && (
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: -4, marginBottom: 8 }}>
+              Combined shipping across seller warehouse packages
+            </div>
+          )}
           <div className="summary-divider" />
           <div className="summary-row total"><span>Payable</span><span>{money(total)}</span></div>
         </aside>

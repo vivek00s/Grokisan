@@ -1,17 +1,15 @@
 import api from './api'
 
-// Create an order + payment intent. items = [{productId, quantity}], address = {...}
-export async function checkout(items, address) {
-  const res = await api.post('/checkout', { items, address })
-  return res.data // { orderNumber, amount, provider, providerPaymentId, clientSecret, order }
+// Create an order + payment intent (or immediate COD confirmation).
+// items = [{productId, quantity}], address = {...}, paymentMethod = 'ONLINE' | 'COD'
+export async function checkout(items, address, paymentMethod = 'ONLINE') {
+  const res = await api.post('/checkout', { items, address, paymentMethod })
+  return res.data
 }
 
-// Confirm payment after the gateway step. For Razorpay, providerPaymentId is
-// razorpay_payment_id and signature is razorpay_signature; the backend verifies
-// the signature before marking the order paid.
 export async function confirmPayment(orderNumber, providerPaymentId, signature) {
   const res = await api.post('/checkout/confirm', { orderNumber, providerPaymentId, signature })
-  return res.data // order
+  return res.data
 }
 
 export async function getOrder(orderNumber) {
@@ -24,8 +22,9 @@ export async function myOrders(mobile) {
   return res.data
 }
 
-export async function getOrderTracking(orderNumber) {
-  const res = await api.get(`/orders/${encodeURIComponent(orderNumber)}/tracking`)
+export async function getOrderTracking(orderNumber, mobile = '') {
+  const params = mobile ? { mobile: String(mobile).trim() } : undefined
+  const res = await api.get(`/orders/${encodeURIComponent(orderNumber)}/tracking`, { params })
   return res.data
 }
 

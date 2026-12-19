@@ -19,8 +19,13 @@ import java.util.regex.Pattern;
 
 /**
  * Orchestrates single-product and multi-seller cart pincode serviceability
- * checks, warehouse pickup pincode resolution (admin vs. seller), and delivery
+ * checks, warehouse pickup pincode resolution (structured seller pickup fields
+ * with legacy address fallback), real product weight aggregation, and delivery
  * pricing rules.
+ *
+ * <p>Free shipping is controlled by {@code kisanfarm.order.free-delivery-threshold}.
+ * Setting it to {@code 0.00} disables free shipping so the exact provider quote
+ * is shown and charged at checkout.
  */
 @Service
 public class DeliveryService {
@@ -119,8 +124,12 @@ public class DeliveryService {
                 : Optional.empty();
 
         String pickupPincode = resolveSellerPickupPincode(productOpt.orElse(null), new HashMap<>());
-        BigDecimal effectiveWeight = weightKg != null && weightKg.signum() > 0
-                ? weightKg : defaultWeightKg;
+        BigDecimal effectiveWeight;
+        if (weightKg != null && weightKg.signum() > 0) {
+            effectiveWeight = weightKg;
+        } else {
+            effectiveWeight = resolveProductWeight(productOpt.orElse(null));
+        }
 
         DeliveryProvider.ServiceabilityResult result = deliveryProvider.checkServiceability(
                 new DeliveryProvider.ServiceabilityRequest(
@@ -183,7 +192,7 @@ public class DeliveryService {
     /**
      * Checks delivery availability for a multi-seller cart in one call.
      * Groups products by warehouse pickup pincode so each unique seller-to-buyer
-     * route is queried only once.
+     * route is queried only once using real aggregated product weights.
      */
     public CartDeliveryCheckResponse checkCartServiceability(
             String rawPincode,
@@ -208,7 +217,8 @@ public class DeliveryService {
             if (product != null) {
                 int qty = Math.max(1, req.quantity());
                 String pickup = resolveSellerPickupPincode(product, sellerCache);
-                BigDecimal itemWeight = defaultWeightKg.multiply(BigDecimal.valueOf(qty));
+                BigDecimal unitWeight = resolveProductWeight(product);
+                BigDecimal itemWeight = unitWeight.multiply(BigDecimal.valueOf(qty));
                 weightByPickup.merge(pickup, itemWeight, BigDecimal::add);
                 if (product.getEffectivePrice() != null) {
                     computedSubtotal = computedSubtotal.add(
@@ -217,7 +227,6 @@ public class DeliveryService {
             }
         }
 
-        // Check serviceability once per unique seller/warehouse pickup pincode
         Map<String, DeliveryProvider.ServiceabilityResult> routeResults = new HashMap<>();
         for (Map.Entry<String, BigDecimal> entry : weightByPickup.entrySet()) {
             String pickup = entry.getKey();
@@ -335,6 +344,13 @@ public class DeliveryService {
         );
     }
 
+    public BigDecimal resolveProductWeight(Product product) {
+        if (product != null && product.getWeightKg() != null && product.getWeightKg().signum() > 0) {
+            return product.getWeightKg();
+        }
+        return defaultWeightKg;
+    }
+
     private String resolveSellerPickupPincode(Product product, Map<Long, Optional<Seller>> sellerCache) {
         if (product == null || product.getSellerId() == null) {
             return defaultPickupPincode;
@@ -344,7 +360,14 @@ public class DeliveryService {
         if (sellerOpt.isEmpty()) {
             return defaultPickupPincode;
         }
-        String address = sellerOpt.get().getBusinessAddress();
+        Seller seller = sellerOpt.get();
+        if (seller.getPickupPincode() != null) {
+            String clean = seller.getPickupPincode().replaceAll("\\s+", "");
+            if (INDIAN_PINCODE_PATTERN.matcher(clean).matches()) {
+                return clean;
+            }
+        }
+        String address = seller.getBusinessAddress();
         if (address != null) {
             Matcher matcher = EMBEDDED_PINCODE_PATTERN.matcher(address);
             String lastMatch = null;

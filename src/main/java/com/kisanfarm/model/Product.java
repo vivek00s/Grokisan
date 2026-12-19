@@ -67,6 +67,12 @@ public class Product {
     private String usageInstructions;
     private String precautions;
 
+    // --- Shipping Weight & Package Dimensions (for accurate courier rates) ---
+    private BigDecimal weightKg;
+    private BigDecimal lengthCm;
+    private BigDecimal breadthCm;
+    private BigDecimal heightCm;
+
     /**
      * Parse images JSON array (e.g. ["url1","url2"]) or fallback comma-separated string,
      * ensuring imageUrl is included.

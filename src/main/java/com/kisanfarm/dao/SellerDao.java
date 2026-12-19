@@ -30,6 +30,9 @@ public interface SellerDao {
     /** Admin edit of editable profile fields (not identity hashes). */
     int updateDetails(Seller seller);
 
+    /** Persist Shiprocket pickup location registration status. */
+    int updatePickupRegistration(Long id, String pickupLocation, boolean registered, String error);
+
     /** Record an admin action in the seller_audit table. */
     void insertAudit(Long sellerId, String action, String oldStatus, String newStatus,
                      String reason, String performedBy);

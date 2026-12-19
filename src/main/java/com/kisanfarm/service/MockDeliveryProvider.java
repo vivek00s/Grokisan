@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -11,8 +12,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Development delivery provider. Simulates pincode serviceability, shipment
- * creation, and live tracking locally without requiring live Shiprocket
+ * Development delivery provider. Simulates pincode serviceability, weight-based
+ * pricing, shipment creation, fulfillment actions (pickup, label, manifest,
+ * invoice, cancel), and tracking locally without requiring live Shiprocket
  * credentials. Pincode {@code 999999} simulates an unserviceable route.
  */
 @Component
@@ -50,9 +52,16 @@ public class MockDeliveryProvider implements DeliveryProvider {
 
         int days = estimateDays(pickupPin, deliveryPin);
         String eta = LocalDate.now().plusDays(days).format(DATE_FMT);
-        BigDecimal rate = days <= 2 ? new BigDecimal("39.00")
+        BigDecimal baseRate = days <= 2 ? new BigDecimal("39.00")
                 : days <= 4 ? new BigDecimal("49.00")
                 : new BigDecimal("59.00");
+
+        // Weight-aware mock rate: base covers first 0.5 kg, +₹20 per extra 0.5 kg slab.
+        BigDecimal weight = request.weightKg() != null && request.weightKg().signum() > 0
+                ? request.weightKg() : new BigDecimal("0.5");
+        int extraSlabs = Math.max(0, weight.subtract(new BigDecimal("0.5"))
+                .divide(new BigDecimal("0.5"), 0, RoundingMode.CEILING).intValue());
+        BigDecimal rate = baseRate.add(BigDecimal.valueOf(extraSlabs * 20L)).setScale(2, RoundingMode.HALF_UP);
 
         return new ServiceabilityResult(
                 true,
@@ -96,14 +105,8 @@ public class MockDeliveryProvider implements DeliveryProvider {
                 new TrackingActivity(
                         now,
                         "READY_TO_SHIP",
-                        "Courier assigned & manifest generated — awaiting pickup",
+                        "Courier assigned (Mock) — awaiting pickup",
                         "Origin Warehouse"
-                ),
-                new TrackingActivity(
-                        now,
-                        "CONFIRMED",
-                        "Order verified and packed by seller",
-                        "GrowKisan Hub"
                 )
         );
         return new TrackingResult(
@@ -115,6 +118,57 @@ public class MockDeliveryProvider implements DeliveryProvider {
                 null,
                 activities
         );
+    }
+
+    @Override
+    public PickupLocationResult registerPickupLocation(PickupLocationRequest request) {
+        return new PickupLocationResult(
+                true,
+                request.pickupLocation(),
+                "Pickup location registered in mock mode."
+        );
+    }
+
+    @Override
+    public SchedulePickupResult schedulePickup(Long shipmentId) {
+        String pickupDate = LocalDate.now().plusDays(1).format(DATE_FMT);
+        return new SchedulePickupResult(
+                true,
+                pickupDate,
+                "Pickup scheduled (mock) for " + pickupDate
+        );
+    }
+
+    @Override
+    public DocumentResult generateLabel(Long shipmentId) {
+        return new DocumentResult(
+                true,
+                "https://mock-ship.local/labels/" + shipmentId + ".pdf",
+                "Shipping label generated (mock)."
+        );
+    }
+
+    @Override
+    public DocumentResult generateManifest(Long shipmentId) {
+        return new DocumentResult(
+                true,
+                "https://mock-ship.local/manifests/" + shipmentId + ".pdf",
+                "Manifest generated (mock)."
+        );
+    }
+
+    @Override
+    public DocumentResult generateInvoice(Long shiprocketOrderId) {
+        return new DocumentResult(
+                true,
+                "https://mock-ship.local/invoices/" + shiprocketOrderId + ".pdf",
+                "Invoice generated (mock)."
+        );
+    }
+
+    @Override
+    public CancelResult cancelShipment(Long shiprocketOrderId, String awbCode) {
+        return new CancelResult(true, "Shipment cancelled (mock).");
     }
 
     private static int estimateDays(String pickupPin, String deliveryPin) {

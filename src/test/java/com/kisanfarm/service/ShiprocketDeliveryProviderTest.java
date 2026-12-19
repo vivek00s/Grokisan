@@ -281,4 +281,63 @@ class ShiprocketDeliveryProviderTest {
         assertThat(track.activities().get(1).status()).isEqualTo("PICKED_UP");
         server.verify();
     }
+
+    @Test
+    void fulfillmentApis_registerPickupSchedulePickupLabelManifestInvoiceCancel() {
+        server.expect(requestTo(BASE_URL + "/auth/login"))
+                .andRespond(withSuccess("{\"token\":\"t1\"}", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo(BASE_URL + "/settings/company/addpickup"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"success\":true,\"pickup_id\":99}", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo(BASE_URL + "/courier/generate/pickup"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"pickup_status\":1,\"response\":{\"pickup_scheduled_date\":\"2026-12-20\"}}", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo(BASE_URL + "/courier/generate/label"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"label_url\":\"https://cdn.shiprocket.in/label/123.pdf\"}", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo(BASE_URL + "/manifests/generate"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"manifest_url\":\"https://cdn.shiprocket.in/manifest/123.pdf\"}", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo(BASE_URL + "/orders/print/invoice"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"invoice_url\":\"https://cdn.shiprocket.in/invoice/123.pdf\"}", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo(BASE_URL + "/orders/cancel/shipment/awbs"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"message\":\"AWB cancelled\"}", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo(BASE_URL + "/orders/cancel"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"status\":200,\"message\":\"Order cancelled\"}", MediaType.APPLICATION_JSON));
+
+        var pickupReg = provider.registerPickupLocation(new DeliveryProvider.PickupLocationRequest(
+                "seller_7", "Kisan Agro", "s7@test.in", "9876543210", "Main Road", "Pune", "Maharashtra", "411001"));
+        assertThat(pickupReg.registered()).isTrue();
+
+        var sched = provider.schedulePickup(67890L);
+        assertThat(sched.scheduled()).isTrue();
+        assertThat(sched.pickupDate()).isEqualTo("2026-12-20");
+
+        var label = provider.generateLabel(67890L);
+        assertThat(label.generated()).isTrue();
+        assertThat(label.url()).contains("label/123.pdf");
+
+        var manifest = provider.generateManifest(67890L);
+        assertThat(manifest.generated()).isTrue();
+        assertThat(manifest.url()).contains("manifest/123.pdf");
+
+        var invoice = provider.generateInvoice(12345L);
+        assertThat(invoice.generated()).isTrue();
+        assertThat(invoice.url()).contains("invoice/123.pdf");
+
+        var cancel = provider.cancelShipment(12345L, "AWB123");
+        assertThat(cancel.cancelled()).isTrue();
+
+        server.verify();
+    }
 }

@@ -1,7 +1,10 @@
 package com.kisanfarm.controller;
 
+import com.kisanfarm.service.AdminTokenGuard;
+import com.kisanfarm.service.BuyerLoginStore;
 import com.kisanfarm.service.DeliveryProvider;
 import com.kisanfarm.service.DeliveryService;
+import com.kisanfarm.service.SellerTokenGuard;
 import com.kisanfarm.service.ShipmentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,14 +21,15 @@ import org.springframework.web.bind.annotation.RestController;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Delivery serviceability, shipment tracking, and courier webhook endpoints.
  *   GET  /api/delivery/serviceability
  *   POST /api/delivery/check-cart
- *   GET  /api/orders/{orderNumber}/tracking
- *   POST /api/delivery/orders/{orderNumber}/retry-dispatch
- *   POST /api/delivery/webhook
+ *   GET  /api/orders/{orderNumber}/tracking            (buyer owner, matching ?mobile=, seller of pkg, or admin)
+ *   POST /api/delivery/orders/{orderNumber}/retry-dispatch  (seller of pkg or admin)
+ *   POST /api/delivery/webhook                         (verifies x-api-key header)
  */
 @RestController
 @RequestMapping("/api")
@@ -33,10 +37,21 @@ public class DeliveryController {
 
     private final DeliveryService deliveryService;
     private final ShipmentService shipmentService;
+    private final BuyerLoginStore buyerLoginStore;
+    private final AdminTokenGuard adminGuard;
+    private final SellerTokenGuard sellerGuard;
 
-    public DeliveryController(DeliveryService deliveryService, ShipmentService shipmentService) {
+    public DeliveryController(
+            DeliveryService deliveryService,
+            ShipmentService shipmentService,
+            BuyerLoginStore buyerLoginStore,
+            AdminTokenGuard adminGuard,
+            SellerTokenGuard sellerGuard) {
         this.deliveryService = deliveryService;
         this.shipmentService = shipmentService;
+        this.buyerLoginStore = buyerLoginStore;
+        this.adminGuard = adminGuard;
+        this.sellerGuard = sellerGuard;
     }
 
     public record CartCheckRequest(
@@ -76,19 +91,52 @@ public class DeliveryController {
 
     @GetMapping("/orders/{orderNumber}/tracking")
     public ResponseEntity<ShipmentService.OrderTrackingResponse> trackOrder(
-            @PathVariable("orderNumber") String orderNumber) {
-        return ResponseEntity.ok(shipmentService.getOrderTracking(orderNumber));
+            @PathVariable("orderNumber") String orderNumber,
+            @RequestParam(value = "mobile", required = false) String mobileParam,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestHeader(value = "X-Admin-Token", required = false) String adminToken,
+            @RequestHeader(value = "X-Seller-Token", required = false) String sellerToken) {
+
+        if (adminGuard.isValid(adminToken)) {
+            return ResponseEntity.ok(shipmentService.getOrderTracking(orderNumber, null));
+        }
+
+        Long sellerId = sellerGuard.sellerIdFromToken(sellerToken);
+        if (sellerId != null && shipmentService.orderBelongsToSeller(orderNumber, sellerId)) {
+            return ResponseEntity.ok(shipmentService.getOrderTracking(orderNumber, sellerId));
+        }
+
+        Optional<String> buyerMobile = buyerLoginStore.mobileFor(authorization);
+        if (buyerMobile.isPresent() && shipmentService.orderBelongsToMobile(orderNumber, buyerMobile.get())) {
+            return ResponseEntity.ok(shipmentService.getOrderTracking(orderNumber, null));
+        }
+
+        if (mobileParam != null && !mobileParam.isBlank()
+                && shipmentService.orderBelongsToMobile(orderNumber, mobileParam)) {
+            return ResponseEntity.ok(shipmentService.getOrderTracking(orderNumber, null));
+        }
+
+        throw new SecurityException("Please log in or provide the matching order mobile number to view tracking.");
     }
 
     @PostMapping("/delivery/orders/{orderNumber}/retry-dispatch")
     public ResponseEntity<ShipmentService.OrderTrackingResponse> retryDispatch(
-            @PathVariable("orderNumber") String orderNumber) {
-        return ResponseEntity.ok(shipmentService.retryDispatch(orderNumber));
+            @PathVariable("orderNumber") String orderNumber,
+            @RequestHeader(value = "X-Admin-Token", required = false) String adminToken,
+            @RequestHeader(value = "X-Seller-Token", required = false) String sellerToken) {
+        if (adminGuard.isValid(adminToken)) {
+            return ResponseEntity.ok(shipmentService.retryDispatch(orderNumber, null));
+        }
+        Long sellerId = sellerGuard.sellerIdFromToken(sellerToken);
+        if (sellerId != null && shipmentService.orderBelongsToSeller(orderNumber, sellerId)) {
+            return ResponseEntity.ok(shipmentService.retryDispatch(orderNumber, sellerId));
+        }
+        throw new SecurityException("Seller or admin authorization is required to retry dispatch.");
     }
 
     /**
      * Courier webhook listener (URL avoids provider brand words per Shiprocket rules).
-     * Verifies x-api-key header when kisanfarm.delivery.webhook-secret is configured.
+     * Verifies x-api-key header; fails closed in shiprocket mode if secret is unset.
      */
     @PostMapping("/delivery/webhook")
     public ResponseEntity<Map<String, String>> deliveryWebhook(

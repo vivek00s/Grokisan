@@ -8,6 +8,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.util.List;
@@ -61,6 +62,10 @@ public class ProductDaoImpl implements ProductDao {
         p.setTargetCrops(getStringSafe(rs, "target_crops"));
         p.setUsageInstructions(getStringSafe(rs, "usage_instructions"));
         p.setPrecautions(getStringSafe(rs, "precautions"));
+        p.setWeightKg(getBigDecimalSafe(rs, "weight_kg"));
+        p.setLengthCm(getBigDecimalSafe(rs, "length_cm"));
+        p.setBreadthCm(getBigDecimalSafe(rs, "breadth_cm"));
+        p.setHeightCm(getBigDecimalSafe(rs, "height_cm"));
         return p;
     };
 
@@ -71,8 +76,6 @@ public class ProductDaoImpl implements ProductDao {
 
     @Override
     public List<Product> findAllApproved() {
-        // Buyer catalog: strictly only products that have approval_status = 'APPROVED'.
-        // Pending and rejected products must NEVER be returned to buyers.
         return jdbc.query(
                 "SELECT * FROM products WHERE UPPER(TRIM(COALESCE(approval_status, ''))) = 'APPROVED' ORDER BY id DESC",
                 ROW_MAPPER);
@@ -99,7 +102,6 @@ public class ProductDaoImpl implements ProductDao {
 
     @Override
     public List<java.util.Map<String, Object>> findAllWithSellerName() {
-        // LEFT JOIN so admin/platform products (seller_id NULL) are still listed.
         String sql = "SELECT p.*, " +
                 "       s.business_name AS seller_business_name, " +
                 "       s.owner_name    AS seller_owner_name, " +
@@ -142,6 +144,10 @@ public class ProductDaoImpl implements ProductDao {
             m.put("targetCrops", rs.getString("target_crops"));
             m.put("usageInstructions", rs.getString("usage_instructions"));
             m.put("precautions", rs.getString("precautions"));
+            m.put("weightKg", getBigDecimalSafe(rs, "weight_kg"));
+            m.put("lengthCm", getBigDecimalSafe(rs, "length_cm"));
+            m.put("breadthCm", getBigDecimalSafe(rs, "breadth_cm"));
+            m.put("heightCm", getBigDecimalSafe(rs, "height_cm"));
 
             String biz = rs.getString("seller_business_name");
             String owner = rs.getString("seller_owner_name");
@@ -182,8 +188,8 @@ public class ProductDaoImpl implements ProductDao {
                 " brand, image_url, price, discount_percent, rating, review_count, badge, status, " +
                 " stock_quantity, offer_active, offer_label, offer_price, seller_id, approval_status, " +
                 " rejection_reason, reviewed_by, reviewed_at, images, video_url, dosage, application_method, " +
-                " target_crops, usage_instructions, precautions) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                " target_crops, usage_instructions, precautions, weight_kg, length_cm, breadth_cm, height_cm) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
@@ -218,6 +224,10 @@ public class ProductDaoImpl implements ProductDao {
             ps.setString(29, p.getTargetCrops());
             ps.setString(30, p.getUsageInstructions());
             ps.setString(31, p.getPrecautions());
+            ps.setBigDecimal(32, p.getWeightKg());
+            ps.setBigDecimal(33, p.getLengthCm());
+            ps.setBigDecimal(34, p.getBreadthCm());
+            ps.setBigDecimal(35, p.getHeightCm());
             return ps;
         }, keyHolder);
         Number key = keyHolder.getKey();
@@ -231,7 +241,8 @@ public class ProductDaoImpl implements ProductDao {
                 "rating=?, review_count=?, badge=?, status=?, stock_quantity=?, offer_active=?, " +
                 "offer_label=?, offer_price=?, seller_id=?, approval_status=?, rejection_reason=?, " +
                 "reviewed_by=?, reviewed_at=?, images=?, video_url=?, dosage=?, application_method=?, " +
-                "target_crops=?, usage_instructions=?, precautions=? WHERE id=?";
+                "target_crops=?, usage_instructions=?, precautions=?, " +
+                "weight_kg=?, length_cm=?, breadth_cm=?, height_cm=? WHERE id=?";
         return jdbc.update(sql,
                 p.getSku(), p.getName(), p.getDescription(), p.getCategoryId(), p.getCategory(),
                 p.getSubcategory(), p.getSpecifications(), p.getBrand(), p.getImageUrl(),
@@ -244,6 +255,7 @@ public class ProductDaoImpl implements ProductDao {
                 p.getRejectionReason(), p.getReviewedBy(), p.getReviewedAt(),
                 p.getImages(), p.getVideoUrl(), p.getDosage(), p.getApplicationMethod(),
                 p.getTargetCrops(), p.getUsageInstructions(), p.getPrecautions(),
+                p.getWeightKg(), p.getLengthCm(), p.getBreadthCm(), p.getHeightCm(),
                 p.getId());
     }
 
@@ -256,11 +268,15 @@ public class ProductDaoImpl implements ProductDao {
         try { return rs.getString(col); } catch (Exception e) { return null; }
     }
 
+    private static BigDecimal getBigDecimalSafe(java.sql.ResultSet rs, String col) {
+        try { return rs.getBigDecimal(col); } catch (Exception e) { return null; }
+    }
+
     private static java.sql.Timestamp getTimestampSafe(java.sql.ResultSet rs, String col) {
         try { return rs.getTimestamp(col); } catch (Exception e) { return null; }
     }
 
-    private static java.math.BigDecimal nz(java.math.BigDecimal v) {
-        return v != null ? v : java.math.BigDecimal.ZERO;
+    private static BigDecimal nz(BigDecimal v) {
+        return v != null ? v : BigDecimal.ZERO;
     }
 }

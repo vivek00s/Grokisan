@@ -167,8 +167,6 @@ public class ShiprocketDeliveryProvider implements DeliveryProvider {
                         msg != null ? msg : "Shiprocket did not return a shipment ID.");
             }
 
-            // Assign best courier + AWB. If auto-assignment fails (e.g. wallet balance or
-            // courier rule pending), keep the created Shiprocket order/shipment intact.
             try {
                 Map<?, ?> awbResp = executeWithTokenRetry(token -> http.post()
                         .uri("/courier/assign/awb")
@@ -248,6 +246,187 @@ public class ShiprocketDeliveryProvider implements DeliveryProvider {
         }
     }
 
+    @Override
+    public PickupLocationResult registerPickupLocation(PickupLocationRequest request) {
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("pickup_location", request.pickupLocation());
+            payload.put("name", request.name() != null ? request.name() : request.pickupLocation());
+            payload.put("email", request.email());
+            payload.put("phone", request.phone());
+            payload.put("address", request.address());
+            payload.put("address_2", "");
+            payload.put("city", request.city());
+            payload.put("state", request.state());
+            payload.put("country", "India");
+            payload.put("pin_code", request.pincode());
+
+            Map<?, ?> body = executeWithTokenRetry(token -> http.post()
+                    .uri("/settings/company/addpickup")
+                    .header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .body(Map.class));
+
+            boolean success = body != null && (isTruthy(body.get("success")) || body.get("pickup_id") != null);
+            String msg = str(body, "message");
+            if (success) {
+                return new PickupLocationResult(true, request.pickupLocation(),
+                        msg != null ? msg : "Pickup location registered with Shiprocket.");
+            }
+            return new PickupLocationResult(false, request.pickupLocation(),
+                    msg != null ? msg : "Shiprocket did not confirm pickup location registration.");
+        } catch (Exception ex) {
+            log.warn("Shiprocket addpickup failed for {}: {}", request.pickupLocation(), ex.getMessage());
+            return new PickupLocationResult(false, request.pickupLocation(), ex.getMessage());
+        }
+    }
+
+    @Override
+    public SchedulePickupResult schedulePickup(Long shipmentId) {
+        if (shipmentId == null) {
+            return new SchedulePickupResult(false, null, "Shiprocket shipment ID is required to schedule pickup.");
+        }
+        try {
+            Map<?, ?> body = executeWithTokenRetry(token -> http.post()
+                    .uri("/courier/generate/pickup")
+                    .header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("shipment_id", List.of(shipmentId)))
+                    .retrieve()
+                    .body(Map.class));
+
+            int status = toInt(body == null ? null : body.get("pickup_status")) != null
+                    ? toInt(body.get("pickup_status")) : 0;
+            Map<?, ?> resp = asMap(body == null ? null : body.get("response"));
+            String pickupDate = str(resp, "pickup_scheduled_date");
+            String msg = str(resp, "data");
+            if (msg == null) msg = str(body, "message");
+
+            if (status == 1 || pickupDate != null) {
+                return new SchedulePickupResult(true, pickupDate,
+                        msg != null ? msg : "Courier pickup scheduled.");
+            }
+            return new SchedulePickupResult(false, null,
+                    msg != null ? msg : "Could not schedule pickup in Shiprocket.");
+        } catch (Exception ex) {
+            log.warn("Shiprocket schedulePickup failed for {}: {}", shipmentId, ex.getMessage());
+            return new SchedulePickupResult(false, null, ex.getMessage());
+        }
+    }
+
+    @Override
+    public DocumentResult generateLabel(Long shipmentId) {
+        if (shipmentId == null) {
+            return new DocumentResult(false, null, "Shiprocket shipment ID is required to generate a label.");
+        }
+        try {
+            Map<?, ?> body = executeWithTokenRetry(token -> http.post()
+                    .uri("/courier/generate/label")
+                    .header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("shipment_id", List.of(shipmentId)))
+                    .retrieve()
+                    .body(Map.class));
+
+            String url = str(body, "label_url");
+            String msg = str(body, "response");
+            if (url != null) {
+                return new DocumentResult(true, url, msg != null ? msg : "Shipping label generated.");
+            }
+            return new DocumentResult(false, null,
+                    msg != null ? msg : "Shiprocket did not return a label URL.");
+        } catch (Exception ex) {
+            log.warn("Shiprocket generateLabel failed for {}: {}", shipmentId, ex.getMessage());
+            return new DocumentResult(false, null, ex.getMessage());
+        }
+    }
+
+    @Override
+    public DocumentResult generateManifest(Long shipmentId) {
+        if (shipmentId == null) {
+            return new DocumentResult(false, null, "Shiprocket shipment ID is required to generate a manifest.");
+        }
+        try {
+            Map<?, ?> body = executeWithTokenRetry(token -> http.post()
+                    .uri("/manifests/generate")
+                    .header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("shipment_id", List.of(shipmentId)))
+                    .retrieve()
+                    .body(Map.class));
+
+            String url = str(body, "manifest_url");
+            String msg = str(body, "message");
+            if (url != null) {
+                return new DocumentResult(true, url, msg != null ? msg : "Manifest generated.");
+            }
+            return new DocumentResult(false, null,
+                    msg != null ? msg : "Shiprocket did not return a manifest URL.");
+        } catch (Exception ex) {
+            log.warn("Shiprocket generateManifest failed for {}: {}", shipmentId, ex.getMessage());
+            return new DocumentResult(false, null, ex.getMessage());
+        }
+    }
+
+    @Override
+    public DocumentResult generateInvoice(Long shiprocketOrderId) {
+        if (shiprocketOrderId == null) {
+            return new DocumentResult(false, null, "Shiprocket order ID is required to generate an invoice.");
+        }
+        try {
+            Map<?, ?> body = executeWithTokenRetry(token -> http.post()
+                    .uri("/orders/print/invoice")
+                    .header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("ids", List.of(shiprocketOrderId)))
+                    .retrieve()
+                    .body(Map.class));
+
+            String url = str(body, "invoice_url");
+            String msg = str(body, "message");
+            if (url != null) {
+                return new DocumentResult(true, url, msg != null ? msg : "Invoice generated.");
+            }
+            return new DocumentResult(false, null,
+                    msg != null ? msg : "Shiprocket did not return an invoice URL.");
+        } catch (Exception ex) {
+            log.warn("Shiprocket generateInvoice failed for {}: {}", shiprocketOrderId, ex.getMessage());
+            return new DocumentResult(false, null, ex.getMessage());
+        }
+    }
+
+    @Override
+    public CancelResult cancelShipment(Long shiprocketOrderId, String awbCode) {
+        try {
+            String cleanAwb = awbCode == null ? "" : awbCode.trim();
+            if (!cleanAwb.isEmpty()) {
+                executeWithTokenRetry(token -> http.post()
+                        .uri("/orders/cancel/shipment/awbs")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of("awbs", List.of(cleanAwb)))
+                        .retrieve()
+                        .body(Map.class));
+            }
+            if (shiprocketOrderId != null) {
+                executeWithTokenRetry(token -> http.post()
+                        .uri("/orders/cancel")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of("ids", List.of(shiprocketOrderId)))
+                        .retrieve()
+                        .body(Map.class));
+            }
+            return new CancelResult(true, "Cancelled in Shiprocket.");
+        } catch (Exception ex) {
+            log.warn("Shiprocket cancelShipment failed (orderId={}, awb={}): {}",
+                    shiprocketOrderId, awbCode, ex.getMessage());
+            return new CancelResult(false, ex.getMessage());
+        }
+    }
+
     private <T> T executeWithTokenRetry(Function<String, T> call) {
         String token = getAuthToken(false);
         try {
@@ -313,9 +492,9 @@ public class ShiprocketDeliveryProvider implements DeliveryProvider {
         body.put("order_items", items);
         body.put("payment_method", req.cod() ? "COD" : "Prepaid");
         body.put("sub_total", req.subTotal() != null ? req.subTotal() : BigDecimal.ZERO);
-        body.put("length", 10);
-        body.put("breadth", 10);
-        body.put("height", 10);
+        body.put("length", normalizeDimension(req.lengthCm()));
+        body.put("breadth", normalizeDimension(req.breadthCm()));
+        body.put("height", normalizeDimension(req.heightCm()));
         body.put("weight", normalizeWeight(req.weightKg()));
         return body;
     }
@@ -326,7 +505,6 @@ public class ShiprocketDeliveryProvider implements DeliveryProvider {
             return new TrackingResult(false, null, null, requestedAwb, null, null, List.of());
         }
 
-        Integer trackStatus = toInt(trackingData.get("track_status"));
         List<Map<?, ?>> trackList = asMapList(trackingData.get("shipment_track"));
         Map<?, ?> summary = trackList.isEmpty() ? null : trackList.get(0);
 
@@ -334,14 +512,11 @@ public class ShiprocketDeliveryProvider implements DeliveryProvider {
             return new TrackingResult(false, null, null, requestedAwb, null, null, List.of());
         }
 
-        String rawStatus = summary != null ? str(summary, "current_status") : null;
+        String rawStatus = str(summary, "current_status");
         String normalizedStatus = DeliveryProvider.normalizeStatus(rawStatus);
-        String courierName = summary != null ? str(summary, "courier_name") : null;
-        String awb = summary != null && str(summary, "awb_code") != null
-                ? str(summary, "awb_code") : requestedAwb;
-        String etd = summary != null
-                ? (str(summary, "edd") != null ? str(summary, "edd") : str(summary, "etd"))
-                : null;
+        String courierName = str(summary, "courier_name");
+        String awb = str(summary, "awb_code") != null ? str(summary, "awb_code") : requestedAwb;
+        String etd = str(summary, "edd") != null ? str(summary, "edd") : str(summary, "etd");
         String trackUrl = str(trackingData, "track_url");
         if (trackUrl == null && awb != null && !awb.isBlank()) {
             trackUrl = "https://shiprocket.co/tracking/" + awb;
@@ -505,6 +680,13 @@ public class ShiprocketDeliveryProvider implements DeliveryProvider {
             return new BigDecimal("0.5");
         }
         return weight;
+    }
+
+    private static BigDecimal normalizeDimension(BigDecimal cm) {
+        if (cm == null || cm.signum() <= 0) {
+            return new BigDecimal("10");
+        }
+        return cm;
     }
 
     private static boolean isBlocked(Map<?, ?> courier) {

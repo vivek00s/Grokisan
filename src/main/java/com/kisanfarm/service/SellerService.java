@@ -4,9 +4,13 @@ import com.kisanfarm.dao.ProductDao;
 import com.kisanfarm.dao.SellerDao;
 import com.kisanfarm.model.Product;
 import com.kisanfarm.model.Seller;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -18,24 +22,23 @@ import java.util.Map;
 /**
  * Seller lifecycle + product management, with all authorization enforced here
  * (server-side), never trusting a client-supplied seller id or status.
- *
- * <p>Statuses: PENDING -> ACTIVE (approve) -> DEACTIVATED (deactivate) / back to
- * ACTIVE (reactivate); PENDING -> REJECTED (reject). Only an ACTIVE seller can
- * log in and manage products.
- *
- * <p>Privacy: the raw Aadhaar number is hashed + reduced to last-4 and never
- * stored or logged in full.
  */
 @Service
 public class SellerService {
 
     private final SellerDao sellerDao;
     private final ProductDao productDao;
+    private ShipmentService shipmentService;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     public SellerService(SellerDao sellerDao, ProductDao productDao) {
         this.sellerDao = sellerDao;
         this.productDao = productDao;
+    }
+
+    @Autowired(required = false)
+    public void setShipmentService(ShipmentService shipmentService) {
+        this.shipmentService = shipmentService;
     }
 
     public static class SellerException extends RuntimeException {
@@ -44,7 +47,6 @@ public class SellerService {
 
     // ---------------- Registration ----------------
 
-    /** Register a new seller with username + password. Always starts PENDING. */
     @Transactional
     public Seller register(Seller input, String rawAadhaar, String rawPassword) {
         if (isBlank(input.getOwnerName())) throw new SellerException("Owner name is required.");
@@ -68,7 +70,6 @@ public class SellerService {
             throw new SellerException("A seller with this email already exists.");
         });
 
-        // Minimise Aadhaar: store only last-4 + a one-way hash; never the raw value.
         if (rawAadhaar != null && !rawAadhaar.isBlank()) {
             String digits = rawAadhaar.replaceAll("\\D", "");
             if (digits.length() != 12) throw new SellerException("Aadhaar number must be 12 digits.");
@@ -76,28 +77,42 @@ public class SellerService {
             input.setAadhaarHash(sha256(digits));
         }
 
+        // Default structured pickup fields sensibly from business info if omitted.
+        if (isBlank(input.getPickupAddress())) input.setPickupAddress(input.getBusinessAddress());
+        if (isBlank(input.getPickupPhone())) input.setPickupPhone(input.getPhone());
+        if (!isBlank(input.getPickupPincode())) {
+            String pinDigits = input.getPickupPincode().replaceAll("\\D", "");
+            if (pinDigits.length() != 6) throw new SellerException("Pickup pincode must be 6 digits.");
+            input.setPickupPincode(pinDigits);
+        }
+
         input.setUsername(username);
-        input.setPasswordHash(sha256(rawPassword)); // SHA-256, same scheme as AdminAuthService
+        input.setPasswordHash(sha256(rawPassword));
         input.setEmail(input.getEmail().trim().toLowerCase());
         input.setStatus("PENDING");
         input.setVerificationStatus("UNVERIFIED");
+        input.setShiprocketPickupRegistered(Boolean.FALSE);
+        input.setShiprocketPickupError(null);
         input.setRejectReason(null);
 
         Long id = sellerDao.save(input);
         input.setId(id);
+        if (isBlank(input.getPickupLocation())) {
+            String nickname = "seller_" + id;
+            input.setPickupLocation(nickname);
+            sellerDao.updatePickupRegistration(id, nickname, false, null);
+        }
         sellerDao.insertAudit(id, "REGISTER", null, "PENDING", null, username);
         return input;
     }
 
     // ---------------- Login ----------------
 
-    /** Login by username + password. Succeeds only for an ACTIVE seller. */
     public LoginResult login(String username, String rawPassword) {
         if (isBlank(username) || isBlank(rawPassword))
             throw new SellerException("Username and password are required.");
         Seller s = sellerDao.findByUsername(username.trim())
                 .orElseThrow(() -> new SellerException("Invalid username or password."));
-        // Verify password before revealing anything about account status.
         if (s.getPasswordHash() == null || !constantTimeEquals(sha256(rawPassword), s.getPasswordHash())) {
             throw new SellerException("Invalid username or password.");
         }
@@ -115,7 +130,6 @@ public class SellerService {
         return new LoginResult(issueToken(s), s);
     }
 
-    /** Load a seller and assert it is ACTIVE (used to guard every seller API). */
     public Seller requireActive(Long sellerId) {
         Seller s = sellerDao.findById(sellerId)
                 .orElseThrow(() -> new SellerException("Seller not found."));
@@ -129,7 +143,9 @@ public class SellerService {
 
     @Transactional
     public Seller approve(Long sellerId, String adminUser) {
-        return transition(sellerId, "ACTIVE", "VERIFIED", null, "APPROVE", adminUser);
+        Seller approved = transition(sellerId, "ACTIVE", "VERIFIED", null, "APPROVE", adminUser);
+        schedulePickupRegistrationAfterCommit(sellerId);
+        return approved;
     }
 
     @Transactional
@@ -144,7 +160,32 @@ public class SellerService {
 
     @Transactional
     public Seller reactivate(Long sellerId, String adminUser) {
-        return transition(sellerId, "ACTIVE", "VERIFIED", null, "REACTIVATE", adminUser);
+        Seller s = transition(sellerId, "ACTIVE", "VERIFIED", null, "REACTIVATE", adminUser);
+        if (!Boolean.TRUE.equals(s.getShiprocketPickupRegistered())) {
+            schedulePickupRegistrationAfterCommit(sellerId);
+        }
+        return s;
+    }
+
+    private void schedulePickupRegistrationAfterCommit(Long sellerId) {
+        if (shipmentService == null) return;
+        Runnable task = () -> {
+            try {
+                shipmentService.registerSellerPickupLocation(sellerId);
+            } catch (Exception ignored) {
+                // Approval must never fail if the delivery provider is unreachable.
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    task.run();
+                }
+            });
+        } else {
+            task.run();
+        }
     }
 
     private Seller transition(Long sellerId, String newStatus, String verification,
@@ -165,7 +206,8 @@ public class SellerService {
     }
 
     public List<Seller> list(String status) {
-        return (isBlank(status) || "ALL".equalsIgnoreCase(status.trim())) ? sellerDao.findAll() : sellerDao.findByStatus(status.trim().toUpperCase());
+        return (isBlank(status) || "ALL".equalsIgnoreCase(status.trim()))
+                ? sellerDao.findAll() : sellerDao.findByStatus(status.trim().toUpperCase());
     }
 
     public Map<String, Integer> counts() {
@@ -181,7 +223,6 @@ public class SellerService {
         return sellerDao.findAuditBySellerId(sellerId);
     }
 
-    /** Admin edits a seller's editable profile fields (identity hashes untouched). */
     @Transactional
     public Seller updateDetails(Long sellerId, Seller incoming, String adminUser) {
         Seller s = sellerDao.findById(sellerId)
@@ -191,6 +232,12 @@ public class SellerService {
         s.setAltEmail(incoming.getAltEmail());
         s.setBusinessName(incoming.getBusinessName());
         s.setBusinessAddress(incoming.getBusinessAddress());
+        if (incoming.getPickupLocation() != null) s.setPickupLocation(incoming.getPickupLocation());
+        if (incoming.getPickupAddress() != null) s.setPickupAddress(incoming.getPickupAddress());
+        if (incoming.getPickupCity() != null) s.setPickupCity(incoming.getPickupCity());
+        if (incoming.getPickupState() != null) s.setPickupState(incoming.getPickupState());
+        if (incoming.getPickupPincode() != null) s.setPickupPincode(incoming.getPickupPincode());
+        if (incoming.getPickupPhone() != null) s.setPickupPhone(incoming.getPickupPhone());
         s.setGstNumber(incoming.getGstNumber());
         s.setLicenseNumber(incoming.getLicenseNumber());
         if (incoming.getVerificationStatus() != null) s.setVerificationStatus(incoming.getVerificationStatus());
@@ -216,8 +263,9 @@ public class SellerService {
     @Transactional
     public Product addProduct(Long sellerId, Product p) {
         requireActive(sellerId);
+        validateShippingDimensionsRequired(p);
         p.setId(null);
-        p.setSellerId(sellerId);                 // ownership from the token, not the client
+        p.setSellerId(sellerId);
         p.setApprovalStatus("PENDING");
         p.setRejectionReason(null);
         p.setReviewedBy(null);
@@ -233,7 +281,8 @@ public class SellerService {
     public Product updateProduct(Long sellerId, Long productId, Product incoming) {
         requireActive(sellerId);
         Product existing = ownedProduct(sellerId, productId);
-        // Any seller edit must be reviewed again before the updated product is public.
+        validateShippingDimensionsIfProvided(incoming);
+
         existing.setName(incoming.getName());
         existing.setDescription(incoming.getDescription());
         existing.setBrand(incoming.getBrand());
@@ -242,6 +291,10 @@ public class SellerService {
         if (incoming.getVideoUrl() != null) existing.setVideoUrl(incoming.getVideoUrl());
         if (incoming.getUsageInstructions() != null) existing.setUsageInstructions(incoming.getUsageInstructions());
         if (incoming.getPrecautions() != null) existing.setPrecautions(incoming.getPrecautions());
+        if (incoming.getWeightKg() != null) existing.setWeightKg(incoming.getWeightKg());
+        if (incoming.getLengthCm() != null) existing.setLengthCm(incoming.getLengthCm());
+        if (incoming.getBreadthCm() != null) existing.setBreadthCm(incoming.getBreadthCm());
+        if (incoming.getHeightCm() != null) existing.setHeightCm(incoming.getHeightCm());
         existing.setCategoryId(incoming.getCategoryId());
         existing.setCategory(incoming.getCategory());
         existing.setSubcategory(incoming.getSubcategory());
@@ -262,11 +315,34 @@ public class SellerService {
     @Transactional
     public void deleteProduct(Long sellerId, Long productId) {
         requireActive(sellerId);
-        ownedProduct(sellerId, productId); // ownership check
+        ownedProduct(sellerId, productId);
         productDao.deleteById(productId);
     }
 
-    /** Load a product and verify it belongs to this seller, else forbid. */
+    private void validateShippingDimensionsRequired(Product p) {
+        if (!isPositive(p.getWeightKg())) {
+            throw new SellerException("Product weight (in kg) is required and must be greater than 0 for shipping calculation.");
+        }
+        if (!isPositive(p.getLengthCm()) || !isPositive(p.getBreadthCm()) || !isPositive(p.getHeightCm())) {
+            throw new SellerException("Package dimensions (length, breadth, height in cm) are required and must be greater than 0.");
+        }
+    }
+
+    private void validateShippingDimensionsIfProvided(Product p) {
+        if (p.getWeightKg() != null && !isPositive(p.getWeightKg())) {
+            throw new SellerException("Product weight (in kg) must be greater than 0.");
+        }
+        if ((p.getLengthCm() != null && !isPositive(p.getLengthCm()))
+                || (p.getBreadthCm() != null && !isPositive(p.getBreadthCm()))
+                || (p.getHeightCm() != null && !isPositive(p.getHeightCm()))) {
+            throw new SellerException("Package dimensions (cm) must be greater than 0.");
+        }
+    }
+
+    private static boolean isPositive(BigDecimal v) {
+        return v != null && v.signum() > 0;
+    }
+
     private Product ownedProduct(Long sellerId, Long productId) {
         Product p = productDao.findById(productId)
                 .orElseThrow(() -> new SellerException("Product not found."));
@@ -291,8 +367,6 @@ public class SellerService {
         Product p = productDao.findById(productId)
                 .orElseThrow(() -> new SellerException("Product not found."));
 
-
-        // Image validation rule: products without images cannot be approved
         if ("APPROVED".equals(approvalStatus)) {
             if (p.getImageUrl() == null || p.getImageUrl().trim().isEmpty()) {
                 throw new SellerException("Cannot approve product: A valid product image is required before approval.");

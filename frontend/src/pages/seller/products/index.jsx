@@ -30,6 +30,10 @@ const EMPTY = {
   videoUrl: '',
   usageInstructions: '',
   precautions: '',
+  weightKg: '',
+  lengthCm: '',
+  breadthCm: '',
+  heightCm: '',
 }
 
 const CATEGORIES = [
@@ -267,6 +271,10 @@ export default function SellerProducts() {
       videoUrl: p.videoUrl || '',
       usageInstructions: p.usageInstructions || '',
       precautions: p.precautions || '',
+      weightKg: p.weightKg ?? '',
+      lengthCm: p.lengthCm ?? '',
+      breadthCm: p.breadthCm ?? '',
+      heightCm: p.heightCm ?? '',
     })
     setInputUrl('')
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -315,6 +323,10 @@ export default function SellerProducts() {
         videoUrl: form.videoUrl?.trim() || '',
         usageInstructions: form.usageInstructions?.trim() || '',
         precautions: form.precautions?.trim() || '',
+        weightKg: form.weightKg !== '' ? Number(form.weightKg) : null,
+        lengthCm: form.lengthCm !== '' ? Number(form.lengthCm) : null,
+        breadthCm: form.breadthCm !== '' ? Number(form.breadthCm) : null,
+        heightCm: form.heightCm !== '' ? Number(form.heightCm) : null,
       }
 
       if (editingId) {
@@ -448,6 +460,22 @@ export default function SellerProducts() {
               />
             </label>
 
+            <label>
+              Weight (kg)* <span style={{ fontWeight: 400, fontSize: 12, color: '#64748b' }}>(for shipping)</span>
+              <input type="number" step="0.01" min="0.01" name="weightKg" value={form.weightKg} onChange={change} placeholder="e.g. 1.5" required />
+            </label>
+            <label>
+              Length (cm)*
+              <input type="number" step="0.1" min="1" name="lengthCm" value={form.lengthCm} onChange={change} placeholder="e.g. 20" required />
+            </label>
+            <label>
+              Breadth (cm)*
+              <input type="number" step="0.1" min="1" name="breadthCm" value={form.breadthCm} onChange={change} placeholder="e.g. 15" required />
+            </label>
+            <label>
+              Height (cm)*
+              <input type="number" step="0.1" min="1" name="heightCm" value={form.heightCm} onChange={change} placeholder="e.g. 10" required />
+            </label>
             <label className="admin-form-full">
               Description
               <textarea

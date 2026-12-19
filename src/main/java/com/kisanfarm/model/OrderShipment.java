@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
@@ -28,6 +29,15 @@ public class OrderShipment {
     private String estimatedDeliveryDate;
     private String trackingUrl;
     private String labelUrl;
+    private String manifestUrl;
+    private String invoiceUrl;
+    private String pickupScheduledAt;
+    private BigDecimal weightKg;
+    private BigDecimal lengthCm;
+    private BigDecimal breadthCm;
+    private BigDecimal heightCm;
+    private Instant cancelledAt;
+    private String cancelReason;
     private String lastLocation;
     private String lastActivity;
     private String lastEventAt;

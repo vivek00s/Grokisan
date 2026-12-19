@@ -4,7 +4,7 @@ import { ShieldCheckIcon } from './Icons'
 import { getAdmin, clearAdmin } from '../utils/adminAuth'
 import './AdminLayout.css'
 
-// Admin shell: dark-blue top bar (KISANFARM ADMIN) + left sidebar + content.
+// Admin shell: dark-blue top bar (GROWKISAN ADMIN) + left sidebar + content.
 export default function AdminLayout({ children }) {
   const navigate = useNavigate()
   const admin = getAdmin()?.admin
@@ -37,6 +37,9 @@ export default function AdminLayout({ children }) {
           </NavLink>
           <NavLink to="/admin/sellers" className={({ isActive }) => 'admin-nav' + (isActive ? ' active' : '')}>
             Sellers
+          </NavLink>
+          <NavLink to="/admin/shipments" className={({ isActive }) => 'admin-nav' + (isActive ? ' active' : '')}>
+            Shipments
           </NavLink>
           <NavLink to="/admin/product-quality" className={({ isActive }) => 'admin-nav' + (isActive ? ' active' : '')}>
             <ShieldCheckIcon size={17} />

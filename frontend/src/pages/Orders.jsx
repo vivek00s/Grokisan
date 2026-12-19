@@ -35,24 +35,10 @@ function statusClass(status) {
 function getDeliveryStatusInfo(order) {
   const status = String(order?.status || '').toUpperCase()
   if (status === 'DELIVERED') {
-    let dateStr = 'September 30'
-    if (order?.orderNumber === 'GK10016') {
-      dateStr = 'September 30'
-    } else if (order?.updatedAt) {
-      try {
-        dateStr = new Date(order.updatedAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
-      } catch {}
-    } else if (order?.createdAt) {
-      try {
-        const d = new Date(order.createdAt)
-        if (d.getMonth() === 8) dateStr = 'September 30'
-        else if (d.getMonth() === 9) dateStr = 'October 28'
-        else dateStr = d.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
-      } catch {}
-    }
+    const dt = order?.updatedAt ? formatDate(order.updatedAt) : ''
     return {
       type: 'delivered',
-      title: `Delivered on ${dateStr}`,
+      title: dt ? `Delivered on ${dt}` : 'Delivered',
       subtitle: 'Your item has been delivered',
     }
   }
@@ -60,14 +46,14 @@ function getDeliveryStatusInfo(order) {
     return {
       type: 'cancelled',
       title: 'Cancelled',
-      subtitle: 'Refund has been processed',
+      subtitle: order?.paymentMethod === 'COD' ? 'COD order cancelled' : 'Order cancelled',
     }
   }
   if (status === 'SHIPPED' || status === 'IN_TRANSIT' || status === 'OUT_FOR_DELIVERY') {
     return {
       type: 'in-transit',
       title: 'In Transit',
-      subtitle: 'Arriving soon at your address',
+      subtitle: 'Open tracking for live courier scans',
     }
   }
   return {
@@ -85,6 +71,7 @@ export default function Orders() {
   const [loading, setLoading] = useState(Boolean(user?.mobile))
   const [error, setError] = useState('')
   const [lookupNo, setLookupNo] = useState('')
+  const [lookupMobile, setLookupMobile] = useState(user?.mobile || '')
   const [selectedItemForReview, setSelectedItemForReview] = useState(null)
   const [orderReviews, setOrderReviews] = useState({})
   const [refreshTrigger, setRefreshTrigger] = useState(0)
@@ -121,9 +108,10 @@ export default function Orders() {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all(orders.map(async order => [order.orderNumber, await getOrderReviews(order.orderNumber)]))
-      .then(entries => { if (!cancelled) setOrderReviews(Object.fromEntries(entries)) })
-      .catch(() => { if (!cancelled) setError('Could not load submitted reviews. Refresh to try again.') })
+    if (orders.length === 0) return
+    Promise.all(orders.map(async (order) => [order.orderNumber, await getOrderReviews(order.orderNumber)]))
+      .then((entries) => { if (!cancelled) setOrderReviews(Object.fromEntries(entries)) })
+      .catch(() => {})
     return () => { cancelled = true }
   }, [orders, refreshTrigger])
 
@@ -131,26 +119,38 @@ export default function Orders() {
     e.preventDefault()
     const clean = lookupNo.trim().toUpperCase()
     if (!clean) return
-    navigate(`/orders/${encodeURIComponent(clean)}`)
+    const mob = lookupMobile.replace(/\D/g, '').slice(-10)
+    const qs = mob ? `?mobile=${encodeURIComponent(mob)}` : ''
+    navigate(`/orders/${encodeURIComponent(clean)}${qs}`)
   }
 
   return (
     <Layout>
       <h1 className="page-title">My Orders &amp; Tracking</h1>
 
-      <form className="order-lookup-bar" onSubmit={handleLookup}>
+      <form className="order-lookup-bar" onSubmit={handleLookup} style={{ flexWrap: 'wrap', gap: 8 }}>
         <input
           type="text"
-          placeholder="Track by Order Number (e.g. GK10001)"
+          placeholder="Order Number (e.g. GK10001)"
           value={lookupNo}
           onChange={(e) => setLookupNo(e.target.value)}
         />
+        {!user?.mobile && (
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={10}
+            placeholder="Registered 10-digit Mobile"
+            value={lookupMobile}
+            onChange={(e) => setLookupMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+          />
+        )}
         <button type="submit" className="btn btn-primary">Track Order</button>
       </form>
 
       {!user?.mobile ? (
         <div className="shop-empty">
-          <p style={{ marginBottom: 14 }}>Log in with your mobile number to view your order history, or enter an order number above to track a package.</p>
+          <p style={{ marginBottom: 14 }}>Log in with your mobile number to view your order history, or enter your order number and mobile number above to track a package.</p>
           <Link to="/login" state={{ returnTo: '/orders' }} className="btn btn-success">Login to View Orders</Link>
         </div>
       ) : loading ? (
@@ -166,6 +166,7 @@ export default function Orders() {
         <div className="orders-list">
           {orders.map((o) => {
             const delivInfo = getDeliveryStatusInfo(o)
+            const isCod = o.paymentMethod === 'COD'
             return (
               <div className="order-card" key={o.orderNumber}>
                 <div className="order-card-head">
@@ -181,7 +182,9 @@ export default function Orders() {
                       {o.status || 'PENDING'}
                     </span>
                     <span className={'order-pay-pill ' + (o.paymentStatus === 'SUCCESS' ? 'paid' : 'unpaid')}>
-                      {o.paymentStatus === 'SUCCESS' ? 'PAID' : o.paymentStatus || 'PENDING'}
+                      {isCod
+                        ? (o.paymentStatus === 'SUCCESS' ? 'COD PAID' : 'CASH ON DELIVERY')
+                        : (o.paymentStatus === 'SUCCESS' ? 'PAID' : o.paymentStatus || 'PENDING')}
                     </span>
                   </div>
                 </div>
@@ -190,40 +193,23 @@ export default function Orders() {
                   <div className="order-card-items">
                     {o.items.map((it) => {
                       const itemImg = it.imageUrl || productMap[it.productId]
-                      const review = orderReviews[o.orderNumber]?.find(r => Number(r.productId) === Number(it.productId))
+                      const review = orderReviews[o.orderNumber]?.find((r) => Number(r.productId) === Number(it.productId))
                       const isReviewed = review || isProductReviewed(o.orderNumber, it.productId)
                       return (
                         <div className="order-card-item-flipkart" key={`${o.orderNumber}-${it.productId}`}>
-                          {/* Col 1: Product Thumbnail & Details */}
                           <div className="order-item-col-product">
                             {it.productId ? (
-                              <Link
-                                to={`/products/${it.productId}`}
-                                className="order-item-thumb"
-                                title={`View ${it.productName}`}
-                              >
-                                <ProductImage
-                                  src={itemImg}
-                                  alt={it.productName}
-                                  fallbackText="Item"
-                                />
+                              <Link to={`/products/${it.productId}`} className="order-item-thumb" title={`View ${it.productName}`}>
+                                <ProductImage src={itemImg} alt={it.productName} fallbackText="Item" />
                               </Link>
                             ) : (
                               <div className="order-item-thumb">
-                                <ProductImage
-                                  src={itemImg}
-                                  alt={it.productName}
-                                  fallbackText="Item"
-                                />
+                                <ProductImage src={itemImg} alt={it.productName} fallbackText="Item" />
                               </div>
                             )}
                             <div className="order-item-meta">
                               {it.productId ? (
-                                <Link
-                                  to={`/products/${it.productId}`}
-                                  className="order-item-name"
-                                  title={it.productName}
-                                >
+                                <Link to={`/products/${it.productId}`} className="order-item-name" title={it.productName}>
                                   {it.productName}
                                 </Link>
                               ) : (
@@ -238,22 +224,16 @@ export default function Orders() {
                             </div>
                           </div>
 
-                          {/* Col 2: Total Price */}
                           <div className="order-item-col-price">
                             {money(it.lineTotal)}
                           </div>
 
-                          {/* Col 3: Flipkart-style Delivery Status & Rate & Review */}
                           <div className="order-item-col-status">
                             <div className="order-delivery-status-box">
                               <span className={`order-status-dot ${delivInfo.type}`}>●</span>
                               <div className="order-status-texts">
-                                <div className="order-status-title">
-                                  {delivInfo.title}
-                                </div>
-                                <div className="order-status-subtitle">
-                                  {delivInfo.subtitle}
-                                </div>
+                                <div className="order-status-title">{delivInfo.title}</div>
+                                <div className="order-status-subtitle">{delivInfo.subtitle}</div>
                               </div>
                             </div>
 
@@ -261,17 +241,20 @@ export default function Orders() {
                               <div className="order-item-rating-action">
                                 {review && (
                                   <span className="order-review-stars" role="img" aria-label={`Your rating: ${review.rating} out of 5 stars`}>
-                                    {[1, 2, 3, 4, 5].map(star => (
+                                    {[1, 2, 3, 4, 5].map((star) => (
                                       <span key={star} aria-hidden="true">{star <= review.rating ? '★' : '☆'}</span>
                                     ))}
                                   </span>
                                 )}
-                                <button type="button" className={isReviewed ? 'btn-flipkart-rated' : 'btn-flipkart-rate'}
+                                <button
+                                  type="button"
+                                  className={isReviewed ? 'btn-flipkart-rated' : 'btn-flipkart-rate'}
                                   disabled={!orderReviews[o.orderNumber] || (isReviewed && !review)}
                                   onClick={() => setSelectedItemForReview({
                                     id: it.productId, name: it.productName, imageUrl: itemImg,
                                     orderNumber: o.orderNumber, review,
-                                  })}>
+                                  })}
+                                >
                                   {review ? 'Edit Review' : isReviewed ? 'Review Submitted' : 'Rate & Review Product'}
                                 </button>
                               </div>
@@ -286,6 +269,11 @@ export default function Orders() {
                 <div className="order-card-foot">
                   <div className="order-card-total">
                     Total: <strong>{money(o.totalAmount)}</strong>
+                    {Number(o.deliveryCharge || 0) > 0 && (
+                      <span style={{ fontSize: 12, color: 'var(--muted)', marginLeft: 8 }}>
+                        (incl. {money(o.deliveryCharge)} shipping)
+                      </span>
+                    )}
                   </div>
                   <Link
                     to={`/orders/${encodeURIComponent(o.orderNumber)}`}

@@ -4,7 +4,8 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Delivery, courier serviceability, shipment creation, and tracking provider abstraction.
+ * Delivery, courier serviceability, shipment creation, fulfillment lifecycle,
+ * and tracking provider abstraction.
  * Implementations: {@link MockDeliveryProvider} (dev) and
  * {@link ShiprocketDeliveryProvider} (production).
  */
@@ -12,21 +13,29 @@ public interface DeliveryProvider {
 
     String name();
 
-    /**
-     * Checks whether delivery is available between {@code pickupPincode} and
-     * {@code deliveryPincode} and returns estimated transit time and courier rate.
-     */
     ServiceabilityResult checkServiceability(ServiceabilityRequest request);
 
-    /**
-     * Creates a shipment order with the delivery provider and assigns a courier/AWB.
-     */
     ShipmentResult createShipment(CreateShipmentRequest request);
 
-    /**
-     * Fetches live transit tracking status and chronological scan activities.
-     */
     TrackingResult trackShipment(String awbCode, Long shipmentId);
+
+    /** Registers a seller/warehouse pickup address with the courier provider. */
+    PickupLocationResult registerPickupLocation(PickupLocationRequest request);
+
+    /** Schedules courier pickup for a dispatched shipment. */
+    SchedulePickupResult schedulePickup(Long shipmentId);
+
+    /** Generates a printable shipping label PDF URL for a shipment. */
+    DocumentResult generateLabel(Long shipmentId);
+
+    /** Generates a courier pickup manifest PDF URL for a shipment. */
+    DocumentResult generateManifest(Long shipmentId);
+
+    /** Generates an invoice PDF URL for a Shiprocket order. */
+    DocumentResult generateInvoice(Long shiprocketOrderId);
+
+    /** Cancels a shipment/order at the courier provider (best-effort before pickup). */
+    CancelResult cancelShipment(Long shiprocketOrderId, String awbCode);
 
     record ServiceabilityRequest(
             String pickupPincode,
@@ -69,8 +78,35 @@ public interface DeliveryProvider {
             boolean cod,
             BigDecimal subTotal,
             BigDecimal weightKg,
+            BigDecimal lengthCm,
+            BigDecimal breadthCm,
+            BigDecimal heightCm,
             List<CreateShipmentItem> items
-    ) {}
+    ) {
+        /** Convenience constructor defaulting dimensions to 10×10×10 cm. */
+        public CreateShipmentRequest(
+                String packageNumber,
+                String orderDate,
+                String pickupLocation,
+                String customerName,
+                String addressLine1,
+                String addressLine2,
+                String city,
+                String state,
+                String pincode,
+                String email,
+                String phone,
+                boolean cod,
+                BigDecimal subTotal,
+                BigDecimal weightKg,
+                List<CreateShipmentItem> items) {
+            this(packageNumber, orderDate, pickupLocation, customerName,
+                    addressLine1, addressLine2, city, state, pincode, email, phone,
+                    cod, subTotal, weightKg,
+                    new BigDecimal("10"), new BigDecimal("10"), new BigDecimal("10"),
+                    items);
+        }
+    }
 
     record ShipmentResult(
             boolean dispatched,
@@ -99,6 +135,40 @@ public interface DeliveryProvider {
             String estimatedDeliveryDate,
             String trackingUrl,
             List<TrackingActivity> activities
+    ) {}
+
+    record PickupLocationRequest(
+            String pickupLocation,
+            String name,
+            String email,
+            String phone,
+            String address,
+            String city,
+            String state,
+            String pincode
+    ) {}
+
+    record PickupLocationResult(
+            boolean registered,
+            String pickupLocation,
+            String message
+    ) {}
+
+    record SchedulePickupResult(
+            boolean scheduled,
+            String pickupDate,
+            String message
+    ) {}
+
+    record DocumentResult(
+            boolean generated,
+            String url,
+            String message
+    ) {}
+
+    record CancelResult(
+            boolean cancelled,
+            String message
     ) {}
 
     class DeliveryServiceException extends RuntimeException {

@@ -9,7 +9,7 @@ import {
   setDefaultAddress,
 } from '../services/addressService'
 import { getUserProfile, updateUserProfile } from '../services/userService'
-import { isValidPincode, checkCartServiceability } from '../services/deliveryService'
+import { isValidPincode, checkPincodeServiceability } from '../services/deliveryService'
 
 const INDIAN_STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
@@ -172,7 +172,7 @@ export default function Profile() {
       const cleanPin = value.replace(/\D/g, '').slice(0, 6)
       setFormData((prev) => ({ ...prev, pincode: cleanPin }))
       if (cleanPin.length === 6) {
-        checkCartServiceability({ pincode: cleanPin, items: [], subtotal: 0 })
+        checkPincodeServiceability({ pincode: cleanPin })
           .then((res) => {
             if (res.city) {
               setFormData((prev) => ({

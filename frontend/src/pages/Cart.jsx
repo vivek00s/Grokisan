@@ -11,9 +11,6 @@ import { getCart, setQuantity, removeFromCart } from '../utils/cart'
 import { toggleWishlist, shareProduct } from '../utils/wishlist'
 import { showToast } from '../components/Toast'
 
-const DELIVERY_CHARGE = 49
-const FREE_DELIVERY_THRESHOLD = 499
-
 function money(v) {
   return '₹' + Number(v || 0).toLocaleString('en-IN')
 }
@@ -66,20 +63,26 @@ export default function Cart() {
     return map
   }, [cartDelivery])
 
-  const isFreeDelivery = items.length === 0
-    || subtotal >= FREE_DELIVERY_THRESHOLD
-    || Boolean(cartDelivery?.freeDelivery)
-
-  const delivery = isFreeDelivery
-    ? 0
-    : (cartDelivery?.serviceableCount > 0 && cartDelivery?.totalShippingCharge != null
-        ? Number(cartDelivery.totalShippingCharge)
-        : DELIVERY_CHARGE)
-  const total = subtotal + delivery
+  const hasQuote = Boolean(cartDelivery && cartDelivery.serviceableCount > 0 && cartDelivery.totalShippingCharge != null)
+  const isFreeDelivery = Boolean(cartDelivery?.freeDelivery)
+  const delivery = hasQuote
+    ? (isFreeDelivery ? 0 : Number(cartDelivery.totalShippingCharge))
+    : null
+  const total = subtotal + (delivery ?? 0)
   const hasUndeliverable = Boolean(cartDelivery && !cartDelivery.allServiceable)
 
   function dec(i) { setQuantity(i.productId, i.quantity - 1) }
   function inc(i) { setQuantity(i.productId, i.quantity + 1) }
+
+  function handleSaveToWishlist(item) {
+    const res = toggleWishlist({ ...item, id: item.productId })
+    showToast(res?.wishlisted ? 'Saved to wishlist' : 'Removed from wishlist')
+  }
+
+  async function handleShareCartItem(item) {
+    const res = await shareProduct({ ...item, id: item.productId })
+    if (res?.method === 'clipboard') showToast('Product link copied!')
+  }
 
   async function handleCheckPincode(e) {
     e.preventDefault()
@@ -129,7 +132,7 @@ export default function Cart() {
                     {itemStatus && (
                       <div className={'cart-item-delivery ' + (itemStatus.serviceable ? 'ok' : 'err')}>
                         {itemStatus.serviceable
-                          ? `✓ Deliverable${itemStatus.estimatedDeliveryDate ? ` by ${itemStatus.estimatedDeliveryDate}` : ''}${itemStatus.estimatedDays ? ` (${itemStatus.estimatedDays} day${itemStatus.estimatedDays > 1 ? 's' : ''})` : ''}`
+                          ? `✓ Deliverable${itemStatus.estimatedDeliveryDate ? ` by ${itemStatus.estimatedDeliveryDate}` : ''}${itemStatus.estimatedDays ? ` (${itemStatus.estimatedDays} day${itemStatus.estimatedDays > 1 ? 's' : ''})` : ''}${itemStatus.shippingRate != null ? ` • Shipping ${money(itemStatus.shippingRate)}` : ''}`
                           : `✕ Not deliverable to ${cartDelivery.pincode}${itemStatus.pickupPincode ? ` (seller warehouse ${itemStatus.pickupPincode})` : ''}`}
                       </div>
                     )}
@@ -140,9 +143,6 @@ export default function Cart() {
                         onClick={() => handleSaveToWishlist(i)}
                         title="Save to Wishlist"
                       >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                        </svg>
                         <span>Save to Wishlist</span>
                       </button>
                       <span className="cart-action-dot">•</span>
@@ -152,10 +152,6 @@ export default function Cart() {
                         onClick={() => handleShareCartItem(i)}
                         title="Share this product"
                       >
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="22" y1="2" x2="11" y2="13" />
-                          <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                        </svg>
                         <span>Share</span>
                       </button>
                       <span className="cart-action-dot">•</span>
@@ -209,8 +205,16 @@ export default function Cart() {
             </div>
 
             <div className="summary-row">
-              <span>Delivery</span>
-              <span>{delivery === 0 ? 'FREE' : money(delivery)}</span>
+              <span>Shipping</span>
+              <span>
+                {pinLoading
+                  ? 'Calculating…'
+                  : delivery == null
+                    ? 'Enter pincode'
+                    : delivery === 0
+                      ? 'FREE'
+                      : money(delivery)}
+              </span>
             </div>
             {cartDelivery?.allServiceable && cartDelivery.estimatedDeliveryDate && (
               <div className="summary-row cart-eta-row">
@@ -220,7 +224,10 @@ export default function Cart() {
             )}
 
             <div className="summary-divider" />
-            <div className="summary-row total"><span>Total</span><span>{money(total)}</span></div>
+            <div className="summary-row total">
+              <span>{delivery == null ? 'Estimated Total' : 'Total'}</span>
+              <span>{money(total)}</span>
+            </div>
 
             {hasUndeliverable && (
               <p className="cart-summary-warn">
@@ -234,7 +241,7 @@ export default function Cart() {
             >
               PROCEED TO CHECKOUT
             </button>
-            <p className="summary-note">Final amount is confirmed by the server at checkout.</p>
+            <p className="summary-note">Final shipping &amp; total are verified by the server at checkout.</p>
           </aside>
         </div>
       )}

@@ -55,8 +55,14 @@ export default function OrderSuccess() {
 
         <div className="success-order">
           <div className="success-order-no">Order #{order.orderNumber}</div>
-          <div className="success-paid">Payment confirmed • {money(order.totalAmount)}</div>
-          <div className="success-note">A confirmation will be sent to your mobile.</div>
+          <div className="success-paid">
+            {order.paymentMethod === 'COD'
+              ? `Cash on Delivery • Pay ${money(order.totalAmount)} on delivery`
+              : `Payment confirmed • ${money(order.totalAmount)}`}
+          </div>
+          <div className="success-note">
+            Shipping charged: {Number(order.deliveryCharge || 0) > 0 ? money(order.deliveryCharge) : '₹0'}. A confirmation will be sent to your mobile.
+          </div>
         </div>
 
         {/* Rating option banner after order placed */}
