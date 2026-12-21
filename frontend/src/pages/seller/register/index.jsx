@@ -7,6 +7,11 @@ import './style.css'
 const EMPTY = {
   businessName: '',     // Company Name
   businessAddress: '',  // Address
+  pickupAddress: '',    // Warehouse Pickup Address (Shiprocket)
+  pickupCity: '',
+  pickupState: '',
+  pickupPincode: '',
+  pickupPhone: '',
   email: '',            // Email
   phone: '',            // Contact No.
   ownerName: '',        // Contact Person / Owner Name
@@ -108,6 +113,11 @@ export default function SellerRegister() {
       const payload = {
         businessName: form.businessName.trim(),
         businessAddress: form.businessAddress.trim(),
+        pickupAddress: (form.pickupAddress || form.businessAddress).trim(),
+        pickupCity: form.pickupCity.trim() || null,
+        pickupState: form.pickupState.trim() || null,
+        pickupPincode: form.pickupPincode.replace(/\D/g, '') || null,
+        pickupPhone: (form.pickupPhone || form.phone).trim(),
         email: form.email.trim(),
         phone: form.phone.trim(),
         ownerName: form.ownerName.trim(),
@@ -293,6 +303,21 @@ export default function SellerRegister() {
                     placeholder="10-digit mobile / phone number"
                   />
                   {errors.phone && <span className="field-err">{errors.phone}</span>}
+                </label>
+                <label className="seller-full">Pickup Warehouse Address (for courier pickup)
+                  <input value={form.pickupAddress} onChange={(e) => set('pickupAddress', e.target.value)} placeholder="Leave blank if same as Company Address" />
+                </label>
+                <label>Pickup City
+                  <input value={form.pickupCity} onChange={(e) => set('pickupCity', e.target.value)} placeholder="e.g. Pune" />
+                </label>
+                <label>Pickup State
+                  <input value={form.pickupState} onChange={(e) => set('pickupState', e.target.value)} placeholder="e.g. Maharashtra" />
+                </label>
+                <label>Pickup Pincode (6-digit)
+                  <input value={form.pickupPincode} onChange={(e) => set('pickupPincode', e.target.value.replace(/\D/g, '').slice(0, 6))} maxLength={6} inputMode="numeric" placeholder="e.g. 411001" />
+                </label>
+                <label>Pickup Contact Phone
+                  <input value={form.pickupPhone} onChange={(e) => set('pickupPhone', e.target.value.replace(/\D/g, '').slice(0, 10))} maxLength={10} placeholder="Leave blank if same as Contact No." />
                 </label>
               </div>
             </section>

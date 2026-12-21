@@ -8,6 +8,7 @@ import {
   listSellers, sellerCounts, getSellerDetail,
   approveSeller, rejectSeller, deactivateSeller, reactivateSeller, updateSellerDetails,
 } from '../../services/adminService'
+import { adminRegisterSellerPickup } from '../../services/deliveryService'
 import './AdminSellers.css'
 
 const STATUS_FILTER_OPTS = [
@@ -509,6 +510,13 @@ function DetailModal({ detail, onClose, onAction }) {
             <dt>Email</dt><dd>{detail.email}</dd>
             <dt>Contact No.</dt><dd>{detail.phone}</dd>
             <dt>Company Address</dt><dd>{detail.businessAddress || '—'}</dd>
+            <dt>Pickup Location</dt><dd>{detail.pickupLocation || `seller_${detail.id}`} ({detail.pickupPincode || 'pincode missing'})</dd>
+            <dt>Courier Pickup Status</dt><dd>
+              <span className={'mu-pill ' + (detail.shiprocketPickupRegistered ? 'verified' : 'unverified')}>
+                {detail.shiprocketPickupRegistered ? 'REGISTERED' : 'NOT REGISTERED'}
+              </span>
+              {detail.shiprocketPickupError && <div style={{ fontSize: 11.5, color: '#b91c1c', marginTop: 4 }}>{detail.shiprocketPickupError}</div>}
+            </dd>
             <dt>GST Number</dt><dd>{detail.gstNumber || '—'}</dd>
             <dt>License Number</dt><dd>{detail.licenseNumber || '—'}</dd>
             <dt>Aadhaar</dt><dd>{detail.aadhaarLast4 ? `•••• •••• ${detail.aadhaarLast4}` : '—'}</dd>
@@ -556,6 +564,7 @@ function DetailModal({ detail, onClose, onAction }) {
             <button className="mu-btn primary" onClick={() => onAction(approveSeller, detail.id, 'Approve this seller?')}>Approve</button>
             <button className="mu-btn ghost" onClick={() => onAction(rejectSeller, detail.id, 'Reason for rejection:', true)}>Reject</button>
           </>}
+          {detail.status === 'ACTIVE' && <button className="mu-btn primary" onClick={() => onAction(adminRegisterSellerPickup, detail.id, 'Register / retry this seller pickup warehouse with the delivery provider?')}>{detail.shiprocketPickupRegistered ? 'Re-sync Pickup' : 'Register Pickup'}</button>}
           {detail.status === 'ACTIVE' && <button className="mu-btn ghost" onClick={() => onAction(deactivateSeller, detail.id, 'Reason for deactivation:', true)}>Deactivate</button>}
           {(detail.status === 'DEACTIVATED' || detail.status === 'REJECTED') && <button className="mu-btn primary" onClick={() => onAction(reactivateSeller, detail.id, 'Reactivate this seller?')}>Reactivate</button>}
         </div>
@@ -569,6 +578,8 @@ function EditModal({ seller, onClose, onSaved, onError }) {
   const [f, setF] = useState({
     ownerName: seller.ownerName || '', phone: seller.phone || '', altEmail: seller.altEmail || '',
     businessName: seller.businessName || '', businessAddress: seller.businessAddress || '',
+    pickupAddress: seller.pickupAddress || '', pickupCity: seller.pickupCity || '',
+    pickupState: seller.pickupState || '', pickupPincode: seller.pickupPincode || '', pickupPhone: seller.pickupPhone || '',
     gstNumber: seller.gstNumber || '', licenseNumber: seller.licenseNumber || '',
     verificationStatus: seller.verificationStatus || 'UNVERIFIED',
   })
@@ -595,6 +606,11 @@ function EditModal({ seller, onClose, onSaved, onError }) {
             <label>Alternate Email<input value={f.altEmail} onChange={(e) => set('altEmail', e.target.value)} /></label>
             <label>Company Name<input value={f.businessName} onChange={(e) => set('businessName', e.target.value)} /></label>
             <label className="mu-full">Company Address<input value={f.businessAddress} onChange={(e) => set('businessAddress', e.target.value)} /></label>
+            <label className="mu-full">Pickup Warehouse Address<input value={f.pickupAddress} onChange={(e) => set('pickupAddress', e.target.value)} placeholder="Leave blank to use Company Address" /></label>
+            <label>Pickup City<input value={f.pickupCity} onChange={(e) => set('pickupCity', e.target.value)} /></label>
+            <label>Pickup State<input value={f.pickupState} onChange={(e) => set('pickupState', e.target.value)} /></label>
+            <label>Pickup Pincode<input value={f.pickupPincode} onChange={(e) => set('pickupPincode', e.target.value.replace(/\D/g, '').slice(0, 6))} maxLength={6} /></label>
+            <label>Pickup Phone<input value={f.pickupPhone} onChange={(e) => set('pickupPhone', e.target.value.replace(/\D/g, '').slice(0, 10))} maxLength={10} /></label>
             <label>GST Number<input value={f.gstNumber} onChange={(e) => set('gstNumber', e.target.value)} maxLength={15} /></label>
             <label>License Number<input value={f.licenseNumber} onChange={(e) => set('licenseNumber', e.target.value)} /></label>
             <label>Verification

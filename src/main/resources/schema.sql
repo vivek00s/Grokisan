@@ -235,3 +235,148 @@ WHERE seller_id IS NOT NULL
 -- AgriBegri requirements: Product Catalogue and Price List documents
 ALTER TABLE sellers ADD COLUMN catalogue_doc_url VARCHAR(500);
 ALTER TABLE sellers ADD COLUMN price_list_doc_url VARCHAR(500);
+
+-- ===================== Order Shipments & Live Tracking =====================
+
+CREATE TABLE IF NOT EXISTS order_shipments (
+    id                      BIGINT AUTO_INCREMENT PRIMARY KEY,
+    order_id                BIGINT NOT NULL,
+    package_number          VARCHAR(40)  NOT NULL,
+    seller_id               BIGINT NULL,
+    pickup_pincode          VARCHAR(10),
+    pickup_location         VARCHAR(120),
+    shiprocket_order_id     BIGINT NULL,
+    shipment_id             BIGINT NULL,
+    awb_code                VARCHAR(80),
+    courier_name            VARCHAR(120),
+    delivery_status         VARCHAR(30)  NOT NULL DEFAULT 'CONFIRMED',
+    estimated_delivery_date VARCHAR(60),
+    tracking_url            VARCHAR(500),
+    label_url               VARCHAR(500),
+    last_location           VARCHAR(200),
+    last_activity           VARCHAR(400),
+    last_event_at           VARCHAR(60),
+    dispatch_error          VARCHAR(400),
+    created_at              TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at              TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_order_shipments_pkg (package_number),
+    KEY idx_order_shipments_order (order_id),
+    KEY idx_order_shipments_awb (awb_code),
+    CONSTRAINT fk_order_shipments_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+ALTER TABLE order_items ADD COLUMN seller_id BIGINT NULL;
+ALTER TABLE order_items ADD COLUMN shipment_id BIGINT NULL;
+
+ALTER TABLE order_items ADD COLUMN image_url VARCHAR(500) NULL;
+ALTER TABLE products ADD COLUMN images TEXT NULL;
+ALTER TABLE products ADD COLUMN video_url VARCHAR(500);
+ALTER TABLE products ADD COLUMN dosage VARCHAR(200);
+ALTER TABLE products ADD COLUMN application_method VARCHAR(100);
+ALTER TABLE products ADD COLUMN target_crops VARCHAR(255);
+ALTER TABLE products ADD COLUMN usage_instructions TEXT;
+ALTER TABLE products ADD COLUMN precautions TEXT;
+
+
+-- ===================== Customer Reviews & Ratings =====================
+
+CREATE TABLE IF NOT EXISTS product_reviews (
+    id                 BIGINT AUTO_INCREMENT PRIMARY KEY,
+    product_id         BIGINT NOT NULL,
+    order_id           BIGINT NULL,
+    order_number       VARCHAR(30) NULL,
+    user_mobile        VARCHAR(20) NULL,
+    user_name          VARCHAR(120) NOT NULL,
+    rating             INT NOT NULL,
+    title              VARCHAR(200) NULL,
+    comment            TEXT NOT NULL,
+    city               VARCHAR(100) NULL,
+    verified_purchase  TINYINT(1) NOT NULL DEFAULT 1,
+    status             VARCHAR(20) NOT NULL DEFAULT 'APPROVED',
+    created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_product_reviews_prod (product_id),
+    KEY idx_product_reviews_order (order_id),
+    KEY idx_product_reviews_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- ===================== User Addresses =====================
+
+CREATE TABLE IF NOT EXISTS user_addresses (
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_mobile     VARCHAR(20) NOT NULL,
+    name            VARCHAR(120) NOT NULL,
+    mobile          VARCHAR(20) NOT NULL,
+    line1           VARCHAR(200) NOT NULL,
+    line2           VARCHAR(200),
+    city            VARCHAR(100) NOT NULL,
+    state           VARCHAR(100) NOT NULL,
+    pincode         VARCHAR(10) NOT NULL,
+    address_type    VARCHAR(20) NOT NULL DEFAULT 'HOME',
+    is_default      TINYINT(1) NOT NULL DEFAULT 0,
+    created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_user_addr_mobile (user_mobile)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS review_media (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    review_id BIGINT NOT NULL,
+    content_type VARCHAR(32) NOT NULL,
+    content MEDIUMBLOB NOT NULL,
+    FOREIGN KEY (review_id) REFERENCES product_reviews(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS buyer_logins (
+    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    mobile VARCHAR(20) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    INDEX idx_buyer_logins_expiry (expires_at)
+) ENGINE=InnoDB;
+
+ALTER TABLE review_media ADD COLUMN storage_key CHAR(36) NULL;
+
+-- ===================== Shiprocket Production-Ready Delivery Fields =====================
+
+-- Product weight & box dimensions (used for accurate Shiprocket rates and manifests).
+ALTER TABLE products ADD COLUMN weight_kg DECIMAL(10,3) NULL;
+ALTER TABLE products ADD COLUMN length_cm DECIMAL(10,2) NULL;
+ALTER TABLE products ADD COLUMN breadth_cm DECIMAL(10,2) NULL;
+ALTER TABLE products ADD COLUMN height_cm DECIMAL(10,2) NULL;
+
+-- Structured seller pickup address + Shiprocket pickup registration status.
+ALTER TABLE sellers ADD COLUMN pickup_location VARCHAR(60) NULL;
+ALTER TABLE sellers ADD COLUMN pickup_address VARCHAR(400) NULL;
+ALTER TABLE sellers ADD COLUMN pickup_city VARCHAR(100) NULL;
+ALTER TABLE sellers ADD COLUMN pickup_state VARCHAR(100) NULL;
+ALTER TABLE sellers ADD COLUMN pickup_pincode VARCHAR(10) NULL;
+ALTER TABLE sellers ADD COLUMN pickup_phone VARCHAR(20) NULL;
+ALTER TABLE sellers ADD COLUMN shiprocket_pickup_registered TINYINT(1) NOT NULL DEFAULT 0;
+ALTER TABLE sellers ADD COLUMN shiprocket_pickup_error VARCHAR(400) NULL;
+
+-- Fulfillment artifacts, package dimensions, and cancellation fields on shipments.
+ALTER TABLE order_shipments ADD COLUMN manifest_url VARCHAR(500) NULL;
+ALTER TABLE order_shipments ADD COLUMN invoice_url VARCHAR(500) NULL;
+ALTER TABLE order_shipments ADD COLUMN pickup_scheduled_at VARCHAR(60) NULL;
+ALTER TABLE order_shipments ADD COLUMN weight_kg DECIMAL(10,3) NULL;
+ALTER TABLE order_shipments ADD COLUMN length_cm DECIMAL(10,2) NULL;
+ALTER TABLE order_shipments ADD COLUMN breadth_cm DECIMAL(10,2) NULL;
+ALTER TABLE order_shipments ADD COLUMN height_cm DECIMAL(10,2) NULL;
+ALTER TABLE order_shipments ADD COLUMN cancelled_at TIMESTAMP NULL;
+ALTER TABLE order_shipments ADD COLUMN cancel_reason VARCHAR(300) NULL;
+
+-- Chronological audit/tracking history for every shipment (webhooks, live polls, actions).
+CREATE TABLE IF NOT EXISTS shipment_events (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    shipment_id BIGINT NOT NULL,
+    status      VARCHAR(30)  NOT NULL,
+    activity    VARCHAR(400) NOT NULL,
+    location    VARCHAR(200),
+    event_at    VARCHAR(60),
+    source      VARCHAR(30)  NOT NULL DEFAULT 'SYSTEM',
+    created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_shipment_events_ship (shipment_id, id),
+    CONSTRAINT fk_shipment_events_shipment FOREIGN KEY (shipment_id) REFERENCES order_shipments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+

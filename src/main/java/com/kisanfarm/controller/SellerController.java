@@ -1,10 +1,14 @@
 package com.kisanfarm.controller;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kisanfarm.model.Product;
 import com.kisanfarm.model.Seller;
+import com.kisanfarm.service.DeliveryProvider;
 import com.kisanfarm.service.FileStorageService;
 import com.kisanfarm.service.SellerService;
 import com.kisanfarm.service.SellerTokenGuard;
+import com.kisanfarm.service.ShipmentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -17,18 +21,8 @@ import java.util.Map;
 
 /**
  * Seller-facing API.
- *   POST /api/seller/register                 -> create PENDING application
- *   POST /api/seller/login       { email }     -> token (only if ACTIVE)
- *   GET  /api/seller/me                         -> current seller (X-Seller-Token)
- *   GET  /api/seller/dashboard                  -> stats
- *   GET  /api/seller/products                   -> my products
- *   POST /api/seller/products                   -> add (PENDING approval)
- *   PUT  /api/seller/products/{id}              -> edit my product
- *   DELETE /api/seller/products/{id}            -> delete my product
- *
- * Every product endpoint derives the seller id from the token via
- * {@link SellerTokenGuard}, never from the request — so a seller cannot act on
- * another seller's data by changing an id.
+ * Every product & shipment endpoint derives the seller id from the token via
+ * {@link SellerTokenGuard}, never from the request body/URL.
  */
 @RestController
 @RequestMapping("/api/seller")
@@ -37,12 +31,17 @@ public class SellerController {
     private final SellerService sellerService;
     private final SellerTokenGuard sellerGuard;
     private final FileStorageService fileStorage;
+    private final ObjectMapper objectMapper;
+    private final ShipmentService shipmentService;
 
     public SellerController(SellerService sellerService, SellerTokenGuard sellerGuard,
-                           FileStorageService fileStorage) {
+                            FileStorageService fileStorage, ObjectMapper objectMapper,
+                            ShipmentService shipmentService) {
         this.sellerService = sellerService;
         this.sellerGuard = sellerGuard;
         this.fileStorage = fileStorage;
+        this.objectMapper = objectMapper;
+        this.shipmentService = shipmentService;
     }
 
     // ---------------- Registration + login ----------------
@@ -57,15 +56,19 @@ public class SellerController {
         s.setAltEmail(str(body.get("altEmail")));
         s.setBusinessName(str(body.get("businessName")));
         s.setBusinessAddress(str(body.get("businessAddress")));
+        s.setPickupAddress(str(body.get("pickupAddress")));
+        s.setPickupCity(str(body.get("pickupCity")));
+        s.setPickupState(str(body.get("pickupState")));
+        s.setPickupPincode(str(body.get("pickupPincode")));
+        s.setPickupPhone(str(body.get("pickupPhone")));
         s.setGstNumber(str(body.get("gstNumber")));
         s.setLicenseNumber(str(body.get("licenseNumber")));
-        // Document paths come from prior /upload-document calls (never raw contents here).
         s.setAadhaarDocUrl(str(body.get("aadhaarDocUrl")));
         s.setGstDocUrl(str(body.get("gstDocUrl")));
         s.setLicenseDocUrl(str(body.get("licenseDocUrl")));
         s.setCatalogueDocUrl(str(body.get("catalogueDocUrl")));
         s.setPriceListDocUrl(str(body.get("priceListDocUrl")));
-        String rawAadhaar = str(body.get("aadhaarNumber"));   // used then discarded; never stored raw
+        String rawAadhaar = str(body.get("aadhaarNumber"));
         String rawPassword = str(body.get("password"));
         String confirm = str(body.get("confirmPassword"));
         if (rawPassword == null || !rawPassword.equals(confirm)) {
@@ -83,10 +86,9 @@ public class SellerController {
         return ResponseEntity.status(HttpStatus.CREATED).body(resp);
     }
 
-    /** Upload a single verification document; returns its stored path. */
     @PostMapping("/upload-document")
     public ResponseEntity<Map<String, Object>> uploadDocument(
-            @org.springframework.web.bind.annotation.RequestParam("document") org.springframework.web.multipart.MultipartFile file) {
+            @RequestParam("document") org.springframework.web.multipart.MultipartFile file) {
         String path = fileStorage.store(file, "seller-docs");
         return ResponseEntity.ok(Map.of("status", 1, "url", path, "message", "Success: file uploaded."));
     }
@@ -176,11 +178,77 @@ public class SellerController {
     @PostMapping("/products/upload-image")
     public ResponseEntity<Map<String, Object>> uploadProductImage(
             @RequestHeader(value = "X-Seller-Token", required = false) String token,
-            @org.springframework.web.bind.annotation.RequestParam("image") org.springframework.web.multipart.MultipartFile file) {
+            @RequestParam("image") org.springframework.web.multipart.MultipartFile file) {
         Long sellerId = sellerGuard.requireSellerId(token);
         sellerService.requireActive(sellerId);
         String path = fileStorage.storeProductImage(file);
         return ResponseEntity.ok(Map.of("status", 1, "url", path, "message", "Product image uploaded successfully."));
+    }
+
+    // ---------------- Shipment & fulfillment management (ownership from token) ----------------
+
+    @GetMapping("/shipments")
+    public ResponseEntity<List<ShipmentService.ShipmentSummaryView>> myShipments(
+            @RequestHeader(value = "X-Seller-Token", required = false) String token) {
+        Long sellerId = sellerGuard.requireSellerId(token);
+        sellerService.requireActive(sellerId);
+        return ResponseEntity.ok(shipmentService.listSellerShipments(sellerId));
+    }
+
+    @PostMapping("/shipments/{packageNumber}/retry-dispatch")
+    public ResponseEntity<ShipmentService.ShipmentSummaryView> retryShipment(
+            @RequestHeader(value = "X-Seller-Token", required = false) String token,
+            @PathVariable String packageNumber) {
+        Long sellerId = sellerGuard.requireSellerId(token);
+        sellerService.requireActive(sellerId);
+        return ResponseEntity.ok(shipmentService.retryDispatchForPackage(packageNumber, sellerId));
+    }
+
+    @PostMapping("/shipments/{packageNumber}/pickup")
+    public ResponseEntity<ShipmentService.ShipmentSummaryView> schedulePickup(
+            @RequestHeader(value = "X-Seller-Token", required = false) String token,
+            @PathVariable String packageNumber) {
+        Long sellerId = sellerGuard.requireSellerId(token);
+        sellerService.requireActive(sellerId);
+        return ResponseEntity.ok(shipmentService.schedulePickup(packageNumber, sellerId));
+    }
+
+    @PostMapping("/shipments/{packageNumber}/label")
+    public ResponseEntity<ShipmentService.ShipmentSummaryView> generateLabel(
+            @RequestHeader(value = "X-Seller-Token", required = false) String token,
+            @PathVariable String packageNumber) {
+        Long sellerId = sellerGuard.requireSellerId(token);
+        sellerService.requireActive(sellerId);
+        return ResponseEntity.ok(shipmentService.generateLabel(packageNumber, sellerId));
+    }
+
+    @PostMapping("/shipments/{packageNumber}/manifest")
+    public ResponseEntity<ShipmentService.ShipmentSummaryView> generateManifest(
+            @RequestHeader(value = "X-Seller-Token", required = false) String token,
+            @PathVariable String packageNumber) {
+        Long sellerId = sellerGuard.requireSellerId(token);
+        sellerService.requireActive(sellerId);
+        return ResponseEntity.ok(shipmentService.generateManifest(packageNumber, sellerId));
+    }
+
+    @PostMapping("/shipments/{packageNumber}/invoice")
+    public ResponseEntity<ShipmentService.ShipmentSummaryView> generateInvoice(
+            @RequestHeader(value = "X-Seller-Token", required = false) String token,
+            @PathVariable String packageNumber) {
+        Long sellerId = sellerGuard.requireSellerId(token);
+        sellerService.requireActive(sellerId);
+        return ResponseEntity.ok(shipmentService.generateInvoice(packageNumber, sellerId));
+    }
+
+    @PostMapping("/shipments/{packageNumber}/cancel")
+    public ResponseEntity<ShipmentService.ShipmentSummaryView> cancelShipment(
+            @RequestHeader(value = "X-Seller-Token", required = false) String token,
+            @PathVariable String packageNumber,
+            @RequestBody(required = false) Map<String, String> body) {
+        Long sellerId = sellerGuard.requireSellerId(token);
+        sellerService.requireActive(sellerId);
+        String reason = body != null ? body.get("reason") : null;
+        return ResponseEntity.ok(shipmentService.cancelShipment(packageNumber, reason, sellerId));
     }
 
     // ---------------- error mapping ----------------
@@ -190,9 +258,26 @@ public class SellerController {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", ex.getMessage()));
     }
 
+    @ExceptionHandler(SecurityException.class)
+    public ResponseEntity<Map<String, String>> handleSecurity(SecurityException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", ex.getMessage()));
+    }
+
     @ExceptionHandler(SellerService.SellerException.class)
     public ResponseEntity<Map<String, String>> handleSeller(SellerService.SellerException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", ex.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> handleBadArg(IllegalArgumentException ex) {
+        HttpStatus status = ex.getMessage() != null && ex.getMessage().toLowerCase().contains("not found")
+                ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
+        return ResponseEntity.status(status).body(Map.of("message", ex.getMessage()));
+    }
+
+    @ExceptionHandler(DeliveryProvider.DeliveryServiceException.class)
+    public ResponseEntity<Map<String, String>> handleDelivery(DeliveryProvider.DeliveryServiceException ex) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", ex.getMessage()));
     }
 
     @ExceptionHandler(FileStorageService.UploadException.class)
@@ -202,19 +287,39 @@ public class SellerController {
 
     // ---------------- mapping helpers ----------------
 
-    private static Product fromBody(Map<String, Object> b) {
+    private Product fromBody(Map<String, Object> b) {
         Product p = new Product();
         p.setName(str(b.get("name")));
         p.setDescription(str(b.get("description")));
         p.setBrand(str(b.get("brand")));
         p.setImageUrl(str(b.get("imageUrl")));
+        if (b.get("images") instanceof List<?> images) {
+            if (images.stream().anyMatch(image -> !(image instanceof String))) {
+                throw new SellerService.SellerException("Product photos must be image URLs.");
+            }
+            try {
+                p.setImages(objectMapper.writeValueAsString(images));
+            } catch (JsonProcessingException e) {
+                throw new SellerService.SellerException("Could not save product photos.");
+            }
+            if (!p.hasImage()) {
+                p.getImageList().stream().findFirst().ifPresent(p::setImageUrl);
+            }
+        }
         p.setSku(str(b.get("sku")));
         if (b.get("categoryId") != null) p.setCategoryId(toLong(b.get("categoryId")));
         p.setCategory(str(b.get("category")));
         p.setSubcategory(str(b.get("subcategory")));
         p.setSpecifications(str(b.get("specifications")));
-        if (b.get("price") != null) p.setPrice(new BigDecimal(String.valueOf(b.get("price"))));
-        if (b.get("discountPercent") != null) p.setDiscountPercent(new BigDecimal(String.valueOf(b.get("discountPercent"))));
+        p.setVideoUrl(str(b.get("videoUrl")));
+        p.setUsageInstructions(str(b.get("usageInstructions")));
+        p.setPrecautions(str(b.get("precautions")));
+        p.setWeightKg(toBigDecimal(b.get("weightKg")));
+        p.setLengthCm(toBigDecimal(b.get("lengthCm")));
+        p.setBreadthCm(toBigDecimal(b.get("breadthCm")));
+        p.setHeightCm(toBigDecimal(b.get("heightCm")));
+        if (b.get("price") != null) p.setPrice(toBigDecimal(b.get("price")));
+        if (b.get("discountPercent") != null) p.setDiscountPercent(toBigDecimal(b.get("discountPercent")));
         if (b.get("stockQuantity") != null) p.setStockQuantity(toInt(b.get("stockQuantity")));
         p.setStatus(str(b.get("status")));
         return p;
@@ -228,6 +333,7 @@ public class SellerController {
         m.put("description", p.getDescription());
         m.put("brand", p.getBrand());
         m.put("imageUrl", p.getImageUrl());
+        m.put("imageList", p.getImageList());
         m.put("categoryId", p.getCategoryId());
         m.put("price", p.getPrice());
         m.put("discountPercent", p.getDiscountPercent());
@@ -238,6 +344,13 @@ public class SellerController {
         m.put("category", p.getCategory());
         m.put("subcategory", p.getSubcategory());
         m.put("specifications", p.getSpecifications());
+        m.put("videoUrl", p.getVideoUrl());
+        m.put("usageInstructions", p.getUsageInstructions());
+        m.put("precautions", p.getPrecautions());
+        m.put("weightKg", p.getWeightKg());
+        m.put("lengthCm", p.getLengthCm());
+        m.put("breadthCm", p.getBreadthCm());
+        m.put("heightCm", p.getHeightCm());
         m.put("hasImage", p.hasImage());
         m.put("rejectionReason", p.getRejectionReason());
         m.put("reviewedBy", p.getReviewedBy());
@@ -255,16 +368,29 @@ public class SellerController {
         m.put("phone", s.getPhone());
         m.put("businessName", s.getBusinessName());
         m.put("businessAddress", s.getBusinessAddress());
+        m.put("pickupLocation", s.getPickupLocation());
+        m.put("pickupAddress", s.getPickupAddress());
+        m.put("pickupCity", s.getPickupCity());
+        m.put("pickupState", s.getPickupState());
+        m.put("pickupPincode", s.getPickupPincode());
+        m.put("pickupPhone", s.getPickupPhone());
+        m.put("shiprocketPickupRegistered", Boolean.TRUE.equals(s.getShiprocketPickupRegistered()));
+        m.put("shiprocketPickupError", s.getShiprocketPickupError());
         m.put("status", s.getStatus());
         m.put("verificationStatus", s.getVerificationStatus());
         m.put("catalogueDocUrl", s.getCatalogueDocUrl());
         m.put("priceListDocUrl", s.getPriceListDocUrl());
         m.put("licenseDocUrl", s.getLicenseDocUrl());
-        // NOTE: never expose passwordHash, aadhaarHash or full identity data.
         return m;
     }
 
     private static String str(Object o) { return o == null ? null : String.valueOf(o); }
     private static int toInt(Object o) { try { return Integer.parseInt(String.valueOf(o)); } catch (Exception e) { return 0; } }
     private static Long toLong(Object o) { try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return null; } }
+    private static BigDecimal toBigDecimal(Object o) {
+        if (o == null) return null;
+        String s = String.valueOf(o).trim();
+        if (s.isEmpty()) return null;
+        try { return new BigDecimal(s); } catch (Exception e) { return null; }
+    }
 }

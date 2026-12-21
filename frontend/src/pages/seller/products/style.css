@@ -1,13 +1,37 @@
 /* ===== Seller products page ===== */
-.seller-list-toolbar { margin: 16px 0 10px; }
-.seller-search {
-  padding: 9px 12px; border: 1px solid #cdd9cf; border-radius: 8px; width: 280px; max-width: 100%;
+.seller-list-toolbar {
+  margin: 24px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
-.seller-search:focus { outline: none; border-color: #2e7d32; box-shadow: 0 0 0 3px rgba(46,125,50,.12); }
+.seller-search {
+  padding: 10px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 9px;
+  width: 320px;
+  max-width: 100%;
+  font-family: inherit;
+  font-size: 14px;
+  color: #1f2937;
+  background: #ffffff;
+  transition: border-color .15s, box-shadow .15s;
+}
+.seller-search:focus {
+  outline: none;
+  border-color: #2e7d32;
+  box-shadow: 0 0 0 3px rgba(46,125,50,.14);
+}
 
 .approval-pill {
-  display: inline-block; padding: 3px 10px; border-radius: 999px;
-  font-size: .72rem; font-weight: 700; letter-spacing: .3px;
+  display: inline-block;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: .74rem;
+  font-weight: 700;
+  letter-spacing: .3px;
 }
 .approval-pill.approved { background: #e7f6e9; color: #2e7d32; }
 .approval-pill.pending { background: #fff4e5; color: #c77700; }
@@ -15,8 +39,141 @@
 
 /* Live / out-of-stock status pills on seller product tables */
 .status-pill {
-  display: inline-block; padding: 3px 10px; border-radius: 999px;
-  font-size: .72rem; font-weight: 700; letter-spacing: .3px;
+  display: inline-block;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: .74rem;
+  font-weight: 700;
+  letter-spacing: .3px;
 }
 .status-pill.active { background: #e7f6e9; color: #2e7d32; }
 .status-pill.deactivated { background: #eceff1; color: #607d8b; }
+
+/* Multi-image gallery manager in seller form */
+.seller-gallery-section {
+  grid-column: 1 / -1;
+  background: #f8fafc;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin: 10px 0 16px;
+  transition: border-color .15s ease;
+}
+.seller-gallery-section:hover {
+  border-color: #94a3b8;
+}
+.seller-gallery-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.seller-gallery-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f2d4a;
+}
+.seller-gallery-subtitle {
+  font-size: 12.5px;
+  color: #64748b;
+  margin-top: 2px;
+}
+.seller-gallery-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.seller-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+.seller-img-card {
+  position: relative;
+  background: #fff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+}
+.seller-img-card.is-cover {
+  border-color: #2e7d32;
+  box-shadow: 0 0 0 2px rgba(46,125,50,0.25);
+  background: #f4faf5;
+}
+.seller-img-card-preview {
+  width: 100%;
+  height: 85px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f8faf8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.seller-img-card-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.seller-img-delete-btn {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #e53935;
+  color: #fff;
+  border: 2px solid #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.25);
+  transition: transform 0.15s ease;
+  line-height: 1;
+  padding: 0;
+}
+.seller-img-delete-btn:hover {
+  transform: scale(1.15);
+  background: #c62828;
+}
+.seller-cover-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #2e7d32;
+  background: #e8f5e9;
+  padding: 3px 6px;
+  border-radius: 4px;
+  text-align: center;
+  width: 100%;
+}
+.seller-set-cover-btn {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  padding: 3px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  width: 100%;
+  text-align: center;
+  transition: background 0.15s ease;
+}
+.seller-set-cover-btn:hover {
+  background: #e2e8f0;
+  color: #1e293b;
+}

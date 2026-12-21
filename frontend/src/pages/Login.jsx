@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import Layout from '../components/Layout'
 import Logo from '../components/Logo'
 import { sendOtp } from '../services/authService'
@@ -7,6 +7,7 @@ import { sendOtp } from '../services/authService'
 // Login page from the PDF: left promo panel + right "Welcome back" mobile card.
 export default function Login() {
   const navigate = useNavigate()
+  const { state } = useLocation()
   const [mobile, setMobile] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -29,7 +30,7 @@ export default function Login() {
     try {
       await sendOtp(mobile)
       // Pass the mobile to the verify page via router state.
-      navigate('/verify', { state: { mobile } })
+      navigate('/verify', { state: { mobile, returnTo: state?.returnTo } })
     } catch (err) {
       setError(err?.response?.data?.message || 'Could not send OTP. Please try again.')
     } finally {

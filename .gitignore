@@ -62,3 +62,15 @@ gitcheck.txt
 gitstage.txt
 gitpush.txt
 verify-flows.ps1
+
+/review-video-storage/
+
+
+# Local machine runner scripts and JVM arguments
+run-backend.ps1
+run-server.ps1
+jvm-args.txt
+jvm_args.txt
+
+# Large video uploads (exceeds GitHub 100MB limit)
+uploads/product-videos/

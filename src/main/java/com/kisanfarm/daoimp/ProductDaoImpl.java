@@ -8,6 +8,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.util.List;
@@ -54,6 +55,17 @@ public class ProductDaoImpl implements ProductDao {
         p.setReviewedBy(getStringSafe(rs, "reviewed_by"));
         p.setReviewedAt(getTimestampSafe(rs, "reviewed_at"));
         p.setCreatedAt(getTimestampSafe(rs, "created_at"));
+        p.setImages(getStringSafe(rs, "images"));
+        p.setVideoUrl(getStringSafe(rs, "video_url"));
+        p.setDosage(getStringSafe(rs, "dosage"));
+        p.setApplicationMethod(getStringSafe(rs, "application_method"));
+        p.setTargetCrops(getStringSafe(rs, "target_crops"));
+        p.setUsageInstructions(getStringSafe(rs, "usage_instructions"));
+        p.setPrecautions(getStringSafe(rs, "precautions"));
+        p.setWeightKg(getBigDecimalSafe(rs, "weight_kg"));
+        p.setLengthCm(getBigDecimalSafe(rs, "length_cm"));
+        p.setBreadthCm(getBigDecimalSafe(rs, "breadth_cm"));
+        p.setHeightCm(getBigDecimalSafe(rs, "height_cm"));
         return p;
     };
 
@@ -64,8 +76,6 @@ public class ProductDaoImpl implements ProductDao {
 
     @Override
     public List<Product> findAllApproved() {
-        // Buyer catalog: strictly only products that have approval_status = 'APPROVED'.
-        // Pending and rejected products must NEVER be returned to buyers.
         return jdbc.query(
                 "SELECT * FROM products WHERE UPPER(TRIM(COALESCE(approval_status, ''))) = 'APPROVED' ORDER BY id DESC",
                 ROW_MAPPER);
@@ -92,42 +102,61 @@ public class ProductDaoImpl implements ProductDao {
 
     @Override
     public List<java.util.Map<String, Object>> findAllWithSellerName() {
-        // LEFT JOIN so admin/platform products (seller_id NULL) are still listed.
-        String sql = "SELECT p.*, s.business_name AS seller_business, s.owner_name AS seller_owner, " +
-                "s.email AS seller_email, s.phone AS seller_phone " +
-                "FROM products p LEFT JOIN sellers s ON p.seller_id = s.id ORDER BY p.id DESC";
-        return jdbc.query(sql, (rs, n) -> {
-            java.util.Map<String, Object> m = new java.util.HashMap<>();
+        String sql = "SELECT p.*, " +
+                "       s.business_name AS seller_business_name, " +
+                "       s.owner_name    AS seller_owner_name, " +
+                "       s.email         AS seller_email, " +
+                "       s.phone         AS seller_phone " +
+                "FROM products p " +
+                "LEFT JOIN sellers s ON s.id = p.seller_id " +
+                "ORDER BY p.id DESC";
+        return jdbc.query(sql, (rs, rowNum) -> {
+            java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
             m.put("id", rs.getLong("id"));
             m.put("sku", rs.getString("sku"));
             m.put("name", rs.getString("name"));
             m.put("description", rs.getString("description"));
-            m.put("categoryId", rs.getObject("category_id", Long.class));
-            m.put("category", getStringSafe(rs, "category"));
-            m.put("subcategory", getStringSafe(rs, "subcategory"));
-            m.put("specifications", getStringSafe(rs, "specifications"));
+            m.put("specifications", rs.getString("specifications"));
+            m.put("category", rs.getString("category"));
+            m.put("subcategory", rs.getString("subcategory"));
             m.put("brand", rs.getString("brand"));
-            String img = rs.getString("image_url");
-            m.put("imageUrl", img);
-            m.put("hasImage", img != null && !img.trim().isEmpty());
+            m.put("imageUrl", rs.getString("image_url"));
             m.put("price", rs.getBigDecimal("price"));
             m.put("discountPercent", rs.getBigDecimal("discount_percent"));
-            m.put("stockQuantity", rs.getObject("stock_quantity", Integer.class));
+            m.put("rating", rs.getBigDecimal("rating"));
+            m.put("reviewCount", rs.getObject("review_count", Integer.class));
             m.put("status", rs.getString("status"));
+            m.put("stockQuantity", rs.getObject("stock_quantity", Integer.class));
             m.put("offerActive", rs.getBoolean("offer_active"));
             m.put("offerLabel", rs.getString("offer_label"));
             m.put("offerPrice", rs.getBigDecimal("offer_price"));
-            m.put("sellerId", rs.getObject("seller_id", Long.class));
-            m.put("approvalStatus", getStringSafe(rs, "approval_status"));
-            m.put("rejectionReason", getStringSafe(rs, "rejection_reason"));
-            m.put("reviewedBy", getStringSafe(rs, "reviewed_by"));
-            m.put("reviewedAt", getTimestampSafe(rs, "reviewed_at"));
-            m.put("createdAt", getTimestampSafe(rs, "created_at"));
-            
-            String biz = rs.getString("seller_business");
-            String owner = rs.getString("seller_owner");
-            String sellerName = (biz != null && !biz.isBlank()) ? biz
-                    : (owner != null && !owner.isBlank()) ? owner : "Platform (Admin)";
+            Long sellerId = rs.getObject("seller_id", Long.class);
+            m.put("sellerId", sellerId);
+            m.put("approvalStatus", rs.getString("approval_status"));
+            m.put("rejectionReason", rs.getString("rejection_reason"));
+            m.put("reviewedBy", rs.getString("reviewed_by"));
+            m.put("reviewedAt", rs.getTimestamp("reviewed_at"));
+            m.put("createdAt", rs.getTimestamp("created_at"));
+            m.put("images", rs.getString("images"));
+            m.put("videoUrl", rs.getString("video_url"));
+            m.put("dosage", rs.getString("dosage"));
+            m.put("applicationMethod", rs.getString("application_method"));
+            m.put("targetCrops", rs.getString("target_crops"));
+            m.put("usageInstructions", rs.getString("usage_instructions"));
+            m.put("precautions", rs.getString("precautions"));
+            m.put("weightKg", getBigDecimalSafe(rs, "weight_kg"));
+            m.put("lengthCm", getBigDecimalSafe(rs, "length_cm"));
+            m.put("breadthCm", getBigDecimalSafe(rs, "breadth_cm"));
+            m.put("heightCm", getBigDecimalSafe(rs, "height_cm"));
+
+            String biz = rs.getString("seller_business_name");
+            String owner = rs.getString("seller_owner_name");
+            String sellerName = sellerId == null ? "Platform (Admin)" : "Unknown seller";
+            if (biz != null && !biz.isBlank()) {
+                sellerName = biz;
+            } else if (owner != null && !owner.isBlank()) {
+                sellerName = owner;
+            }
             m.put("sellerName", sellerName);
             m.put("sellerBusiness", biz);
             m.put("sellerOwner", owner);
@@ -158,8 +187,9 @@ public class ProductDaoImpl implements ProductDao {
                 "(sku, name, description, category_id, category, subcategory, specifications, " +
                 " brand, image_url, price, discount_percent, rating, review_count, badge, status, " +
                 " stock_quantity, offer_active, offer_label, offer_price, seller_id, approval_status, " +
-                " rejection_reason, reviewed_by, reviewed_at) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                " rejection_reason, reviewed_by, reviewed_at, images, video_url, dosage, application_method, " +
+                " target_crops, usage_instructions, precautions, weight_kg, length_cm, breadth_cm, height_cm) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
@@ -187,6 +217,17 @@ public class ProductDaoImpl implements ProductDao {
             ps.setString(22, p.getRejectionReason());
             ps.setString(23, p.getReviewedBy());
             ps.setTimestamp(24, p.getReviewedAt());
+            ps.setString(25, p.getImages());
+            ps.setString(26, p.getVideoUrl());
+            ps.setString(27, p.getDosage());
+            ps.setString(28, p.getApplicationMethod());
+            ps.setString(29, p.getTargetCrops());
+            ps.setString(30, p.getUsageInstructions());
+            ps.setString(31, p.getPrecautions());
+            ps.setBigDecimal(32, p.getWeightKg());
+            ps.setBigDecimal(33, p.getLengthCm());
+            ps.setBigDecimal(34, p.getBreadthCm());
+            ps.setBigDecimal(35, p.getHeightCm());
             return ps;
         }, keyHolder);
         Number key = keyHolder.getKey();
@@ -199,7 +240,9 @@ public class ProductDaoImpl implements ProductDao {
                 "subcategory=?, specifications=?, brand=?, image_url=?, price=?, discount_percent=?, " +
                 "rating=?, review_count=?, badge=?, status=?, stock_quantity=?, offer_active=?, " +
                 "offer_label=?, offer_price=?, seller_id=?, approval_status=?, rejection_reason=?, " +
-                "reviewed_by=?, reviewed_at=? WHERE id=?";
+                "reviewed_by=?, reviewed_at=?, images=?, video_url=?, dosage=?, application_method=?, " +
+                "target_crops=?, usage_instructions=?, precautions=?, " +
+                "weight_kg=?, length_cm=?, breadth_cm=?, height_cm=? WHERE id=?";
         return jdbc.update(sql,
                 p.getSku(), p.getName(), p.getDescription(), p.getCategoryId(), p.getCategory(),
                 p.getSubcategory(), p.getSpecifications(), p.getBrand(), p.getImageUrl(),
@@ -210,6 +253,9 @@ public class ProductDaoImpl implements ProductDao {
                 Boolean.TRUE.equals(p.getOfferActive()), p.getOfferLabel(), p.getOfferPrice(),
                 p.getSellerId(), p.getApprovalStatus() != null ? p.getApprovalStatus() : "APPROVED",
                 p.getRejectionReason(), p.getReviewedBy(), p.getReviewedAt(),
+                p.getImages(), p.getVideoUrl(), p.getDosage(), p.getApplicationMethod(),
+                p.getTargetCrops(), p.getUsageInstructions(), p.getPrecautions(),
+                p.getWeightKg(), p.getLengthCm(), p.getBreadthCm(), p.getHeightCm(),
                 p.getId());
     }
 
@@ -222,11 +268,15 @@ public class ProductDaoImpl implements ProductDao {
         try { return rs.getString(col); } catch (Exception e) { return null; }
     }
 
+    private static BigDecimal getBigDecimalSafe(java.sql.ResultSet rs, String col) {
+        try { return rs.getBigDecimal(col); } catch (Exception e) { return null; }
+    }
+
     private static java.sql.Timestamp getTimestampSafe(java.sql.ResultSet rs, String col) {
         try { return rs.getTimestamp(col); } catch (Exception e) { return null; }
     }
 
-    private static java.math.BigDecimal nz(java.math.BigDecimal v) {
-        return v != null ? v : java.math.BigDecimal.ZERO;
+    private static BigDecimal nz(BigDecimal v) {
+        return v != null ? v : BigDecimal.ZERO;
     }
 }

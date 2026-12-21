@@ -32,41 +32,61 @@ public class SellerDaoImpl implements SellerDao {
         }
     }
 
-    private static final RowMapper<Seller> ROW_MAPPER = (rs, n) -> new Seller(
-            rs.getLong("id"),
-            rs.getString("owner_name"),
-            rs.getString("username"),
-            rs.getString("password_hash"),
-            rs.getString("email"),
-            rs.getString("phone"),
-            rs.getString("alt_email"),
-            rs.getString("business_name"),
-            rs.getString("business_address"),
-            rs.getString("aadhaar_last4"),
-            rs.getString("aadhaar_hash"),
-            rs.getString("aadhaar_doc_url"),
-            rs.getString("gst_number"),
-            rs.getString("gst_doc_url"),
-            rs.getString("license_number"),
-            rs.getString("license_doc_url"),
-            getColSafe(rs, "catalogue_doc_url"),
-            getColSafe(rs, "price_list_doc_url"),
-            rs.getString("status"),
-            rs.getString("verification_status"),
-            rs.getString("reject_reason"),
-            ts(rs.getTimestamp("created_at")),
-            ts(rs.getTimestamp("updated_at"))
-    );
+    private static Boolean getBoolSafe(ResultSet rs, String col) {
+        try {
+            return rs.getBoolean(col);
+        } catch (Exception e) {
+            return Boolean.FALSE;
+        }
+    }
+
+    private static final RowMapper<Seller> ROW_MAPPER = (rs, n) -> {
+        Seller s = new Seller();
+        s.setId(rs.getLong("id"));
+        s.setOwnerName(rs.getString("owner_name"));
+        s.setUsername(rs.getString("username"));
+        s.setPasswordHash(rs.getString("password_hash"));
+        s.setEmail(rs.getString("email"));
+        s.setPhone(rs.getString("phone"));
+        s.setAltEmail(rs.getString("alt_email"));
+        s.setBusinessName(rs.getString("business_name"));
+        s.setBusinessAddress(rs.getString("business_address"));
+        s.setPickupLocation(getColSafe(rs, "pickup_location"));
+        s.setPickupAddress(getColSafe(rs, "pickup_address"));
+        s.setPickupCity(getColSafe(rs, "pickup_city"));
+        s.setPickupState(getColSafe(rs, "pickup_state"));
+        s.setPickupPincode(getColSafe(rs, "pickup_pincode"));
+        s.setPickupPhone(getColSafe(rs, "pickup_phone"));
+        s.setShiprocketPickupRegistered(getBoolSafe(rs, "shiprocket_pickup_registered"));
+        s.setShiprocketPickupError(getColSafe(rs, "shiprocket_pickup_error"));
+        s.setAadhaarLast4(rs.getString("aadhaar_last4"));
+        s.setAadhaarHash(rs.getString("aadhaar_hash"));
+        s.setAadhaarDocUrl(rs.getString("aadhaar_doc_url"));
+        s.setGstNumber(rs.getString("gst_number"));
+        s.setGstDocUrl(rs.getString("gst_doc_url"));
+        s.setLicenseNumber(rs.getString("license_number"));
+        s.setLicenseDocUrl(rs.getString("license_doc_url"));
+        s.setCatalogueDocUrl(getColSafe(rs, "catalogue_doc_url"));
+        s.setPriceListDocUrl(getColSafe(rs, "price_list_doc_url"));
+        s.setStatus(rs.getString("status"));
+        s.setVerificationStatus(rs.getString("verification_status"));
+        s.setRejectReason(rs.getString("reject_reason"));
+        s.setCreatedAt(ts(rs.getTimestamp("created_at")));
+        s.setUpdatedAt(ts(rs.getTimestamp("updated_at")));
+        return s;
+    };
 
     private static java.time.Instant ts(Timestamp t) { return t != null ? t.toInstant() : null; }
 
     @Override
     public Long save(Seller s) {
         String sql = "INSERT INTO sellers (owner_name, username, password_hash, email, phone, alt_email, " +
-                "business_name, business_address, aadhaar_last4, aadhaar_hash, aadhaar_doc_url, gst_number, " +
+                "business_name, business_address, pickup_location, pickup_address, pickup_city, pickup_state, " +
+                "pickup_pincode, pickup_phone, shiprocket_pickup_registered, shiprocket_pickup_error, " +
+                "aadhaar_last4, aadhaar_hash, aadhaar_doc_url, gst_number, " +
                 "gst_doc_url, license_number, license_doc_url, catalogue_doc_url, price_list_doc_url, " +
                 "status, verification_status, reject_reason) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
         KeyHolder kh = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
@@ -78,18 +98,26 @@ public class SellerDaoImpl implements SellerDao {
             ps.setString(6, s.getAltEmail());
             ps.setString(7, s.getBusinessName());
             ps.setString(8, s.getBusinessAddress());
-            ps.setString(9, s.getAadhaarLast4());
-            ps.setString(10, s.getAadhaarHash());
-            ps.setString(11, s.getAadhaarDocUrl());
-            ps.setString(12, s.getGstNumber());
-            ps.setString(13, s.getGstDocUrl());
-            ps.setString(14, s.getLicenseNumber());
-            ps.setString(15, s.getLicenseDocUrl());
-            ps.setString(16, s.getCatalogueDocUrl());
-            ps.setString(17, s.getPriceListDocUrl());
-            ps.setString(18, s.getStatus() != null ? s.getStatus() : "PENDING");
-            ps.setString(19, s.getVerificationStatus() != null ? s.getVerificationStatus() : "UNVERIFIED");
-            ps.setString(20, s.getRejectReason());
+            ps.setString(9, s.getPickupLocation());
+            ps.setString(10, s.getPickupAddress());
+            ps.setString(11, s.getPickupCity());
+            ps.setString(12, s.getPickupState());
+            ps.setString(13, s.getPickupPincode());
+            ps.setString(14, s.getPickupPhone());
+            ps.setBoolean(15, Boolean.TRUE.equals(s.getShiprocketPickupRegistered()));
+            ps.setString(16, s.getShiprocketPickupError());
+            ps.setString(17, s.getAadhaarLast4());
+            ps.setString(18, s.getAadhaarHash());
+            ps.setString(19, s.getAadhaarDocUrl());
+            ps.setString(20, s.getGstNumber());
+            ps.setString(21, s.getGstDocUrl());
+            ps.setString(22, s.getLicenseNumber());
+            ps.setString(23, s.getLicenseDocUrl());
+            ps.setString(24, s.getCatalogueDocUrl());
+            ps.setString(25, s.getPriceListDocUrl());
+            ps.setString(26, s.getStatus() != null ? s.getStatus() : "PENDING");
+            ps.setString(27, s.getVerificationStatus() != null ? s.getVerificationStatus() : "UNVERIFIED");
+            ps.setString(28, s.getRejectReason());
             return ps;
         }, kh);
         Number key = kh.getKey();
@@ -156,9 +184,21 @@ public class SellerDaoImpl implements SellerDao {
     public int updateDetails(Seller s) {
         return jdbc.update(
                 "UPDATE sellers SET owner_name=?, phone=?, alt_email=?, business_name=?, business_address=?, " +
+                "pickup_location=?, pickup_address=?, pickup_city=?, pickup_state=?, pickup_pincode=?, pickup_phone=?, " +
                 "gst_number=?, license_number=?, verification_status=COALESCE(?, verification_status) WHERE id=?",
                 s.getOwnerName(), s.getPhone(), s.getAltEmail(), s.getBusinessName(), s.getBusinessAddress(),
+                s.getPickupLocation(), s.getPickupAddress(), s.getPickupCity(), s.getPickupState(),
+                s.getPickupPincode(), s.getPickupPhone(),
                 s.getGstNumber(), s.getLicenseNumber(), s.getVerificationStatus(), s.getId());
+    }
+
+    @Override
+    public int updatePickupRegistration(Long id, String pickupLocation, boolean registered, String error) {
+        String truncatedError = error != null && error.length() > 400 ? error.substring(0, 400) : error;
+        return jdbc.update(
+                "UPDATE sellers SET pickup_location = COALESCE(?, pickup_location), " +
+                "shiprocket_pickup_registered = ?, shiprocket_pickup_error = ? WHERE id = ?",
+                pickupLocation, registered, truncatedError, id);
     }
 
     @Override

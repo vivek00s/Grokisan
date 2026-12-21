@@ -1,32 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
+import { Link } from 'react-router-dom'
 import Layout from '../components/Layout'
 import Hero from '../components/Hero'
 import CategoryCard from '../components/CategoryCard'
 import ProductCard from '../components/ProductCard'
 import { getProducts } from '../services/productService'
-
-const CATEGORIES = [
-  { icon: '🌱', name: 'Seeds' },
-  { icon: '🧪', name: 'Fertilizers' },
-  { icon: '🛡️', name: 'Crop Protection' },
-  { icon: '💧', name: 'Irrigation' },
-  { icon: '⚙️', name: 'Farm Tools' },
-]
-
-// Sample products from the PDF, used when the backend has no products yet.
-const SAMPLE_PRODUCTS = [
-  { id: null, name: 'Hybrid Vegetable Seeds', price: 299, discountPercent: 10, badge: '10% OFF',
-    imageUrl: 'https://images.unsplash.com/photo-1518977676601-b53f82aba655?auto=format&fit=crop&w=600&q=80', approvalStatus: 'APPROVED' },
-  { id: null, name: 'Organic Fertilizer', price: 599, discountPercent: 0, badge: 'BEST',
-    imageUrl: 'https://images.unsplash.com/photo-1628352081506-83c43123ed6d?auto=format&fit=crop&w=600&q=80', approvalStatus: 'APPROVED' },
-  { id: null, name: 'Crop Shield', price: 799, discountPercent: 0, badge: 'SAVE',
-    imageUrl: 'https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&w=600&q=80', approvalStatus: 'APPROVED' },
-  { id: null, name: 'Shade Net 90%', price: 1499, discountPercent: 0, badge: 'NEW',
-    imageUrl: 'https://images.unsplash.com/photo-1592982537447-7440770cbfc9?auto=format&fit=crop&w=600&q=80', approvalStatus: 'APPROVED' },
-]
+import { CATEGORY_DEFINITIONS, ALL_DUMMY_PRODUCTS } from '../data/dummyProducts'
 
 export default function Home() {
-  const [products, setProducts] = useState(SAMPLE_PRODUCTS)
+  const [dbProducts, setDbProducts] = useState([])
 
   useEffect(() => {
     getProducts()
@@ -34,35 +16,114 @@ export default function Home() {
         if (Array.isArray(data)) {
           // Strictly enforce: only APPROVED products are visible on buyer homepage
           const approved = data.filter((p) => String(p.approvalStatus || '').toUpperCase() === 'APPROVED')
-          if (approved.length > 0) setProducts(approved)
+          if (approved.length > 0) setDbProducts(approved)
         }
       })
       .catch(() => {
-        // Backend not reachable or empty table: keep the sample products.
+        // Backend not reachable or empty table: dummy products will be used
       })
   }, [])
+
+  // Build the product pool for Popular Products:
+  // Combines approved DB products with top dummy items
+  const popularProducts = useMemo(() => {
+    const list = [...dbProducts]
+    for (const p of ALL_DUMMY_PRODUCTS) {
+      if (list.length >= 8) break
+      if (!list.some((existing) => existing.id === p.id || existing.name === p.name)) {
+        list.push(p)
+      }
+    }
+    return list.slice(0, 8)
+  }, [dbProducts])
+
+  // Helper to get products for a specific category
+  const getProductsForCategory = (cat) => {
+    const realMatches = dbProducts.filter(
+      (p) => String(p.category || '').trim().toLowerCase() === cat.name.trim().toLowerCase()
+    )
+    const dummyMatches = cat.products || []
+    const combined = [...realMatches]
+    for (const dp of dummyMatches) {
+      if (!combined.some((p) => p.id === dp.id || p.name === dp.name)) {
+        combined.push(dp)
+      }
+    }
+    return combined.slice(0, 4)
+  }
 
   return (
     <Layout>
       <Hero />
 
+      {/* Featured Categories */}
       <section className="section">
-        <h2 className="section-title">Featured categories</h2>
+        <div className="section-head-row">
+          <div>
+            <h2 className="section-title">Featured categories</h2>
+            <p className="section-subtitle">Browse farm essentials by category with verified quality assurance</p>
+          </div>
+          <Link to="/products" className="section-view-all">
+            View All Categories &rarr;
+          </Link>
+        </div>
         <div className="category-grid">
-          {CATEGORIES.map((c) => (
-            <CategoryCard key={c.name} icon={c.icon} name={c.name} />
+          {CATEGORY_DEFINITIONS.map((c) => (
+            <CategoryCard key={c.id} icon={c.icon} name={c.name} />
           ))}
         </div>
       </section>
 
+      {/* Popular Products */}
       <section className="section">
-        <h2 className="section-title">Popular products</h2>
+        <div className="section-head-row">
+          <div>
+            <h2 className="section-title">Popular products</h2>
+            <p className="section-subtitle">Top rated choices trusted by farmers across the country</p>
+          </div>
+          <Link to="/products" className="section-view-all">
+            Explore All &rarr;
+          </Link>
+        </div>
         <div className="product-grid">
-          {products.slice(0, 8).map((p, i) => (
+          {popularProducts.map((p, i) => (
             <ProductCard key={p.id ?? i} product={p} />
           ))}
         </div>
       </section>
+
+      {/* Dedicated Section for Each Category */}
+      {CATEGORY_DEFINITIONS.map((cat) => {
+        const catProducts = getProductsForCategory(cat)
+        return (
+          <section key={cat.id} className="section category-showcase-section" id={`cat-sec-${cat.id}`}>
+            <div className="section-head-row">
+              <div className="category-section-title-wrap">
+                <div className="cat-sec-badge" style={{ borderColor: cat.badgeColor }}>
+                  <span className="cat-sec-icon">{cat.icon}</span>
+                  <span className="cat-sec-tag">{cat.highlight || 'VERIFIED'}</span>
+                </div>
+                <div>
+                  <h2 className="section-title category-sec-heading">{cat.name}</h2>
+                  <p className="section-subtitle">{cat.tagline}</p>
+                </div>
+              </div>
+              <Link
+                to={`/products?category=${encodeURIComponent(cat.name)}`}
+                className="section-view-all btn-view-cat"
+              >
+                View All {cat.name} &rarr;
+              </Link>
+            </div>
+
+            <div className="product-grid">
+              {catProducts.map((p, i) => (
+                <ProductCard key={p.id ?? `${cat.id}-${i}`} product={p} />
+              ))}
+            </div>
+          </section>
+        )
+      })}
     </Layout>
   )
 }

@@ -2,7 +2,9 @@ package com.kisanfarm.controller;
 
 import com.kisanfarm.model.Seller;
 import com.kisanfarm.service.AdminTokenGuard;
+import com.kisanfarm.service.DeliveryProvider;
 import com.kisanfarm.service.SellerService;
+import com.kisanfarm.service.ShipmentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -13,19 +15,7 @@ import java.util.Map;
 
 /**
  * Admin operations on seller accounts and applications.
- *
  * All endpoints require the {@code X-Admin-Token} header.
- *
- * Endpoints:
- *   GET  /api/admin/sellers                 -> list (optional ?status=PENDING|ACTIVE|...)
- *   GET  /api/admin/sellers/counts          -> { PENDING: n, ACTIVE: n, ... }
- *   GET  /api/admin/sellers/{id}            -> detail (includes uploaded doc URLs)
- *   POST /api/admin/sellers/{id}/approve    -> moves PENDING -> ACTIVE (verified)
- *   POST /api/admin/sellers/{id}/reject     -> moves PENDING -> REJECTED (with reason)
- *   POST /api/admin/sellers/{id}/deactivate -> moves ACTIVE -> DEACTIVATED (with reason)
- *   POST /api/admin/sellers/{id}/reactivate -> moves -> ACTIVE
- *   PUT  /api/admin/sellers/{id}            -> edit seller details
- *   GET  /api/admin/sellers/{id}/audit      -> audit log
  */
 @RestController
 @RequestMapping("/api/admin/sellers")
@@ -33,10 +23,13 @@ public class AdminSellerController {
 
     private final SellerService sellerService;
     private final AdminTokenGuard adminGuard;
+    private final ShipmentService shipmentService;
 
-    public AdminSellerController(SellerService sellerService, AdminTokenGuard adminGuard) {
+    public AdminSellerController(SellerService sellerService, AdminTokenGuard adminGuard,
+                                 ShipmentService shipmentService) {
         this.sellerService = sellerService;
         this.adminGuard = adminGuard;
+        this.shipmentService = shipmentService;
     }
 
     @GetMapping
@@ -68,6 +61,18 @@ public class AdminSellerController {
         return ResponseEntity.ok(rowSeller(sellerService.approve(id, adminUser(token))));
     }
 
+    @PostMapping("/{id}/register-pickup")
+    public ResponseEntity<Map<String, Object>> registerPickup(
+            @RequestHeader(value = "X-Admin-Token", required = false) String token,
+            @PathVariable Long id) {
+        adminGuard.require(token);
+        DeliveryProvider.PickupLocationResult res = shipmentService.registerSellerPickupLocation(id);
+        Map<String, Object> out = new HashMap<>(detailSeller(sellerService.getById(id)));
+        out.put("pickupRegistered", res.registered());
+        out.put("pickupMessage", res.message());
+        return ResponseEntity.ok(out);
+    }
+
     @PostMapping("/{id}/reject")
     public ResponseEntity<Map<String, Object>> reject(@RequestHeader(value = "X-Admin-Token", required = false) String token,
                                                       @PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
@@ -91,7 +96,6 @@ public class AdminSellerController {
         return ResponseEntity.ok(rowSeller(sellerService.reactivate(id, adminUser(token))));
     }
 
-    /** Admin edits editable seller profile fields + verification. */
     @PutMapping("/{id}")
     public ResponseEntity<Map<String, Object>> update(@RequestHeader(value = "X-Admin-Token", required = false) String token,
                                                       @PathVariable Long id, @RequestBody Map<String, String> body) {
@@ -102,6 +106,12 @@ public class AdminSellerController {
         incoming.setAltEmail(body.get("altEmail"));
         incoming.setBusinessName(body.get("businessName"));
         incoming.setBusinessAddress(body.get("businessAddress"));
+        incoming.setPickupLocation(body.get("pickupLocation"));
+        incoming.setPickupAddress(body.get("pickupAddress"));
+        incoming.setPickupCity(body.get("pickupCity"));
+        incoming.setPickupState(body.get("pickupState"));
+        incoming.setPickupPincode(body.get("pickupPincode"));
+        incoming.setPickupPhone(body.get("pickupPhone"));
         incoming.setGstNumber(body.get("gstNumber"));
         incoming.setLicenseNumber(body.get("licenseNumber"));
         incoming.setVerificationStatus(body.get("verificationStatus"));
@@ -126,9 +136,13 @@ public class AdminSellerController {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", ex.getMessage()));
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> handleBadArg(IllegalArgumentException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", ex.getMessage()));
+    }
+
     // ---------------- helpers ----------------
 
-    /** Best-effort admin username from the token, for the audit trail. */
     private static String adminUser(String token) {
         try {
             String raw = new String(java.util.Base64.getUrlDecoder().decode(token), java.nio.charset.StandardCharsets.UTF_8);
@@ -147,6 +161,10 @@ public class AdminSellerController {
         m.put("email", s.getEmail());
         m.put("phone", s.getPhone());
         m.put("gstNumber", s.getGstNumber());
+        m.put("pickupLocation", s.getPickupLocation());
+        m.put("pickupPincode", s.getPickupPincode());
+        m.put("shiprocketPickupRegistered", Boolean.TRUE.equals(s.getShiprocketPickupRegistered()));
+        m.put("shiprocketPickupError", s.getShiprocketPickupError());
         m.put("status", s.getStatus());
         m.put("verificationStatus", s.getVerificationStatus());
         m.put("rejectReason", s.getRejectReason());
@@ -158,8 +176,11 @@ public class AdminSellerController {
         Map<String, Object> m = rowSeller(s);
         m.put("altEmail", s.getAltEmail());
         m.put("businessAddress", s.getBusinessAddress());
+        m.put("pickupAddress", s.getPickupAddress());
+        m.put("pickupCity", s.getPickupCity());
+        m.put("pickupState", s.getPickupState());
+        m.put("pickupPhone", s.getPickupPhone());
         m.put("licenseNumber", s.getLicenseNumber());
-        // Document URLs for review. Only the last-4 of Aadhaar is ever exposed.
         m.put("aadhaarLast4", s.getAadhaarLast4());
         m.put("aadhaarDocUrl", s.getAadhaarDocUrl());
         m.put("gstDocUrl", s.getGstDocUrl());

@@ -97,7 +97,7 @@ public class FileStorageService {
         }
     }
 
-    private static boolean matchesImageSignature(String extension, byte[] bytes) {
+    public static boolean matchesImageSignature(String extension, byte[] bytes) {
         if (extension.equals("jpg") || extension.equals("jpeg")) {
             return bytes.length >= 3 && (bytes[0] & 0xFF) == 0xFF
                     && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF;

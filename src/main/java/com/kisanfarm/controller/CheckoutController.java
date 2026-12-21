@@ -13,9 +13,8 @@ import java.util.Map;
 
 /**
  * Checkout + order endpoints.
- *   POST /api/checkout            { items:[{productId,quantity}], address:{...} }
- *                                 -> creates order + payment intent, returns clientSecret
- *   POST /api/checkout/confirm    { orderNumber, providerPaymentId } -> confirms & finalizes
+ *   POST /api/checkout            { items:[{productId,quantity}], address:{...}, paymentMethod:"ONLINE"|"COD" }
+ *   POST /api/checkout/confirm    { orderNumber, providerPaymentId, signature }
  *   GET  /api/orders/{orderNumber}
  *   GET  /api/orders?mobile=...
  */
@@ -33,13 +32,15 @@ public class CheckoutController {
     public ResponseEntity<Map<String, Object>> checkout(@RequestBody Map<String, Object> body) {
         List<OrderService.CartLine> lines = parseLines(body.get("items"));
         OrderService.Address address = parseAddress(body.get("address"));
+        String paymentMethod = str(body.get("paymentMethod"));
 
-        OrderService.CheckoutResult result = orderService.checkout(lines, address);
+        OrderService.CheckoutResult result = orderService.checkout(lines, address, paymentMethod);
 
         Map<String, Object> resp = new HashMap<>();
         resp.put("orderNumber", result.order().getOrderNumber());
         resp.put("amount", result.order().getTotalAmount());
         resp.put("provider", result.provider());
+        resp.put("paymentMethod", result.order().getPaymentMethod());
         resp.put("providerPaymentId", result.providerPaymentId());
         resp.put("clientSecret", result.clientSecret());
         resp.put("order", toOrderMap(result.order()));
@@ -50,8 +51,8 @@ public class CheckoutController {
     public ResponseEntity<Map<String, Object>> confirm(@RequestBody Map<String, String> body) {
         Order order = orderService.confirmPayment(
                 body.get("orderNumber"),
-                body.get("providerPaymentId"),   // Razorpay: razorpay_payment_id
-                body.get("signature"));          // Razorpay: razorpay_signature
+                body.get("providerPaymentId"),
+                body.get("signature"));
         return ResponseEntity.ok(toOrderMap(order));
     }
 
@@ -74,7 +75,6 @@ public class CheckoutController {
 
     // ---------------- parsing / mapping ----------------
 
-    @SuppressWarnings("unchecked")
     private List<OrderService.CartLine> parseLines(Object raw) {
         List<OrderService.CartLine> lines = new ArrayList<>();
         if (raw instanceof List<?> list) {
@@ -104,11 +104,13 @@ public class CheckoutController {
         m.put("orderNumber", o.getOrderNumber());
         m.put("status", o.getStatus());
         m.put("paymentStatus", o.getPaymentStatus());
+        m.put("paymentMethod", o.getPaymentMethod());
         m.put("subtotal", o.getSubtotal());
         m.put("discountAmount", o.getDiscountAmount());
         m.put("deliveryCharge", o.getDeliveryCharge());
         m.put("totalAmount", o.getTotalAmount());
         m.put("createdAt", o.getCreatedAt() != null ? o.getCreatedAt().toString() : null);
+        m.put("updatedAt", o.getUpdatedAt() != null ? o.getUpdatedAt().toString() : null);
         Map<String, Object> addr = new HashMap<>();
         addr.put("name", o.getShipContactName());
         addr.put("mobile", o.getShipContactMobile());

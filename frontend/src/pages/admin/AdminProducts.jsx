@@ -8,6 +8,7 @@ import {
 const EMPTY = {
   sku: '', name: '', description: '', brand: '', imageUrl: '',
   price: '', discountPercent: 0, stockQuantity: 0, badge: '',
+  weightKg: '', lengthCm: '', breadthCm: '', heightCm: '',
 }
 
 function money(v) {
@@ -38,6 +39,8 @@ export default function AdminProducts() {
       brand: p.brand || '', imageUrl: p.imageUrl || '', price: p.price ?? '',
       discountPercent: p.discountPercent ?? 0, stockQuantity: p.stockQuantity ?? 0,
       badge: p.badge || '',
+      weightKg: p.weightKg ?? '', lengthCm: p.lengthCm ?? '',
+      breadthCm: p.breadthCm ?? '', heightCm: p.heightCm ?? '',
     })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -62,6 +65,10 @@ export default function AdminProducts() {
         price: Number(form.price),
         discountPercent: Number(form.discountPercent) || 0,
         stockQuantity: Number(form.stockQuantity) || 0,
+        weightKg: form.weightKg !== '' ? Number(form.weightKg) : null,
+        lengthCm: form.lengthCm !== '' ? Number(form.lengthCm) : null,
+        breadthCm: form.breadthCm !== '' ? Number(form.breadthCm) : null,
+        heightCm: form.heightCm !== '' ? Number(form.heightCm) : null,
       }
       if (editingId) await updateProduct(editingId, { ...payload, id: editingId })
       else await createProduct(payload)
@@ -122,6 +129,10 @@ export default function AdminProducts() {
           <label>Discount %<input name="discountPercent" type="number" value={form.discountPercent} onChange={change} placeholder="10" /></label>
           <label>Stock Qty<input name="stockQuantity" type="number" value={form.stockQuantity} onChange={change} placeholder="100" /></label>
           <label>Badge<input name="badge" value={form.badge} onChange={change} placeholder="BEST / NEW / SAVE" /></label>
+          <label>Weight (kg)<input name="weightKg" type="number" step="0.01" min="0.01" value={form.weightKg} onChange={change} placeholder="0.5" /></label>
+          <label>Length (cm)<input name="lengthCm" type="number" step="0.1" min="1" value={form.lengthCm} onChange={change} placeholder="10" /></label>
+          <label>Breadth (cm)<input name="breadthCm" type="number" step="0.1" min="1" value={form.breadthCm} onChange={change} placeholder="10" /></label>
+          <label>Height (cm)<input name="heightCm" type="number" step="0.1" min="1" value={form.heightCm} onChange={change} placeholder="10" /></label>
           <label className="admin-form-full">Description<textarea name="description" value={form.description} onChange={change} rows={2} /></label>
         </div>
         {error && <p className="form-error">{error}</p>}

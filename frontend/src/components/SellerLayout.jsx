@@ -31,6 +31,7 @@ export default function SellerLayout({ children }) {
         <aside className="seller-sidebar">
           <NavLink to="/seller/dashboard" end className={({ isActive }) => 'seller-nav' + (isActive ? ' active' : '')}>Dashboard</NavLink>
           <NavLink to="/seller/products" className={({ isActive }) => 'seller-nav' + (isActive ? ' active' : '')}>My Products</NavLink>
+          <NavLink to="/seller/shipments" className={({ isActive }) => 'seller-nav' + (isActive ? ' active' : '')}>Orders &amp; Shipments</NavLink>
           <a className="seller-nav" href="/" target="_blank" rel="noreferrer">View Store ↗</a>
         </aside>
         <main className="seller-content">{children}</main>
