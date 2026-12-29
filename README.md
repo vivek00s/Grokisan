@@ -155,10 +155,12 @@ Then open **http://localhost:8080**
 
 ### Build and run with Docker
 
-Docker builds the Spring Boot application and its bundled UI into a Java 21
-image. Configure a reachable MySQL database before starting the container; do
-not use `localhost` for `DB_HOST` from inside a container. Set deployment
-secrets in your container host's secret/environment settings, not in the image.
+Docker builds the React frontend and Spring Boot backend into one Java 21
+image. Render can serve both the website and API from the same service URL;
+Vercel is optional. Configure a reachable MySQL database before starting the
+container; do not use `localhost` for `DB_HOST` from inside a container. Set
+deployment secrets in your container host's secret/environment settings, not
+in the image.
 For local testing, put the required settings in an ignored `.env` file:
 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`,
 `OTP_PROVIDER=twofactor`, and `TWOFACTOR_API_KEY`.
@@ -178,9 +180,10 @@ using the host's secret manager. Vercel does not run this Docker image; deploy
 the backend to a container host and, if desired, host a separate frontend on
 Vercel.
 
-### Deploy frontend to Vercel and backend to Render
+### Optional: deploy frontend separately to Vercel
 
-The frontend can be deployed separately from the Dockerized Spring Boot API:
+If you prefer separate frontend hosting, deploy the frontend to Vercel and keep
+the Spring Boot API on Render:
 
 1. Create a Vercel project from this repository and set its **Root Directory**
    to `frontend`.
