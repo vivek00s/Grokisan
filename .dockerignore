@@ -1,0 +1,11 @@
+.git
+.gitignore
+.mvn
+target
+frontend/node_modules
+frontend/dist
+uploads
+.env
+.env.*
+!.env.example
+*.log

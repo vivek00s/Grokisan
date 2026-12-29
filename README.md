@@ -153,6 +153,53 @@ Then open **http://localhost:8080**
 > After any frontend change you must re-run `npm run build` **and restart**
 > Spring Boot — it caches static resources at startup.
 
+### Build and run with Docker
+
+Docker builds the Spring Boot application and its bundled UI into a Java 21
+image. Configure a reachable MySQL database before starting the container; do
+not use `localhost` for `DB_HOST` from inside a container. Set deployment
+secrets in your container host's secret/environment settings, not in the image.
+For local testing, put the required settings in an ignored `.env` file:
+`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`,
+`OTP_PROVIDER=twofactor`, and `TWOFACTOR_API_KEY`.
+
+```powershell
+docker build -t kisanfarm:delivery_implementation .
+docker run --name kisanfarm `
+  -p 8080:8080 `
+  --env-file .env `
+  -v kisanfarm-uploads:/app/uploads `
+  kisanfarm:delivery_implementation
+```
+
+Open **http://localhost:8080** to verify the app. Keep `/app/uploads` on a
+persistent volume in production, and configure database and provider secrets
+using the host's secret manager. Vercel does not run this Docker image; deploy
+the backend to a container host and, if desired, host a separate frontend on
+Vercel.
+
+### Deploy frontend to Vercel and backend to Render
+
+The frontend can be deployed separately from the Dockerized Spring Boot API:
+
+1. Create a Vercel project from this repository and set its **Root Directory**
+   to `frontend`.
+2. Set `VITE_API_BASE_URL` in Vercel to the deployed Render service origin
+   (for example, `https://your-service.onrender.com`, with no `/api` suffix).
+   Vercel builds the frontend into `frontend/dist`; `vercel.json` enables
+   client-side routes.
+3. Create a Render Blueprint from the repository's `render.yaml`. The Render
+   service needs an external MySQL database; Render does not provision MySQL
+   for this app. Provide the database connection values and real OTP, payment,
+   and shipping provider settings in Render's environment settings.
+4. Set Render's `FRONTEND_ORIGINS` to the exact Vercel origin, such as
+   `https://your-project.vercel.app`. Keep the persistent disk mounted at
+   `/app/uploads` so uploaded photos and documents survive service restarts.
+
+Do not use the payment provider's `mock` mode for a live store. Keep secrets
+out of Git and out of the Vercel frontend environment; only the backend's
+public origin belongs in `VITE_API_BASE_URL`.
+
 ### Optional: live frontend development
 
 ```powershell

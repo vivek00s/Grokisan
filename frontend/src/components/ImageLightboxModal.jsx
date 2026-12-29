@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import ProductImage from './ProductImage'
+import { getBackendAssetUrl } from '../utils/backendUrl'
 
 export function VideoThumbnail({ src }) {
   return (
     <span className="gallery-video-thumb" aria-hidden="true">
-      <video src={src} muted playsInline preload="metadata" tabIndex={-1} />
+      <video src={getBackendAssetUrl(src)} muted playsInline preload="metadata" tabIndex={-1} />
       <span className="gallery-play-icon">&#9654;</span>
     </span>
   )
@@ -105,7 +106,7 @@ export default function ImageLightboxModal({
 
             <div className="fnp-lightbox-img-holder">
               {isVideo(currentIndex) ? (
-                <video key={activeImage} className="gallery-video-player" src={activeImage} controls playsInline autoPlay
+                <video key={activeImage} className="gallery-video-player" src={getBackendAssetUrl(activeImage)} controls playsInline autoPlay
                   aria-label={`${productName} video ${currentIndex + 1}`} />
               ) : (
                 <ProductImage src={activeImage} alt={`${productName} view ${currentIndex + 1}`} fallbackText={productName} />

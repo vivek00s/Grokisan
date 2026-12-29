@@ -5,10 +5,9 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
 
-  // Build the React app straight into Spring Boot's static folder so the single
-  // Spring Boot app serves the UI on one port (8080). No separate frontend server.
+  // Keep the combined-app output for Maven; Vercel builds its own frontend dist.
   build: {
-    outDir: '../src/main/resources/static',
+    outDir: process.env.VERCEL ? 'dist' : '../src/main/resources/static',
     emptyOutDir: true,
   },
 

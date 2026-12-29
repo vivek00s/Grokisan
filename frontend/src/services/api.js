@@ -1,10 +1,9 @@
 import axios from 'axios'
 import { getToken } from '../utils/auth'
+import backendBaseUrl from '../utils/backendUrl'
 
-// Base axios instance. Relative URL works whether served by Spring Boot
-// (same origin) or the Vite dev server (which proxies /api).
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: backendBaseUrl ? `${backendBaseUrl}/api` : '/api',
   headers: { 'Content-Type': 'application/json' },
 })
 

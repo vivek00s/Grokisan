@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getBackendAssetUrl } from '../utils/backendUrl'
 
 /**
  * Robust product image renderer.
@@ -79,7 +80,7 @@ export default function ProductImage({
 
   return (
     <img
-      src={src}
+      src={getBackendAssetUrl(src)}
       alt={alt}
       className={className}
       style={{ objectFit: 'cover', width: '100%', height: '100%', ...style }}

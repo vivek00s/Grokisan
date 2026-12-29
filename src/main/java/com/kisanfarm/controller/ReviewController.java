@@ -28,7 +28,6 @@ import java.util.*;
 
 @RestController
 @RequestMapping("/api/reviews")
-@CrossOrigin
 public class ReviewController {
 
     @Value("${kisanfarm.review-video-dir:review-video-storage}")

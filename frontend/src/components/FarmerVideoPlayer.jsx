@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react'
+import { getBackendAssetUrl } from '../utils/backendUrl'
 
 /**
  * Parses any video URL (YouTube standard, shorts, youtu.be, Vimeo, or direct MP4/WebM)
@@ -108,7 +109,7 @@ export default function FarmerVideoPlayer({
 
         {parsed.type === 'direct' && (
           <video
-            src={parsed.embedUrl}
+            src={getBackendAssetUrl(parsed.embedUrl)}
             controls
             playsInline
             poster={poster || parsed.thumbnailUrl}

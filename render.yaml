@@ -1,0 +1,49 @@
+services:
+  - type: web
+    name: kisanfarm-delivery
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    disk:
+      name: kisanfarm-uploads
+      mountPath: /app/uploads
+      sizeGB: 1
+    envVars:
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_NAME
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: OTP_PROVIDER
+        value: twofactor
+      - key: TWOFACTOR_API_KEY
+        sync: false
+      - key: FRONTEND_ORIGINS
+        sync: false
+      - key: PAYMENT_PROVIDER
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: DELIVERY_PROVIDER
+        sync: false
+      - key: SHIPROCKET_EMAIL
+        sync: false
+      - key: SHIPROCKET_PASSWORD
+        sync: false
+      - key: DELIVERY_AUTO_DISPATCH
+        value: "false"
+      - key: UPLOAD_DIR
+        value: /app/uploads
+      - key: KISANFARM_LOG_LEVEL
+        value: INFO

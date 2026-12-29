@@ -1,6 +1,7 @@
 import ImageLightboxModal, { VideoThumbnail } from './ImageLightboxModal'
 import { useRef, useState } from 'react'
 import ReviewModal from './ReviewModal'
+import { getBackendAssetUrl } from '../utils/backendUrl'
 
 // Predefined avatar color palette for customer initials
 const AVATAR_COLORS = [
@@ -142,8 +143,8 @@ export default function CustomerReviews({
                       {attachments.map((media, i) => (
                         <button type="button" key={media.url} aria-label={`Open review ${media.type.startsWith('video/') ? 'video' : 'photo'} ${i + 1}`}
                           onClick={() => setMediaPreview({ attachments, initialImage: media.url, productName: `Review by ${r.userName}` })}>
-                          {media.type.startsWith('video/') ? <VideoThumbnail src={media.url} />
-                            : <img src={media.url} alt="" loading="lazy" />}
+                          {media.type.startsWith('video/') ? <VideoThumbnail src={getBackendAssetUrl(media.url)} />
+                            : <img src={getBackendAssetUrl(media.url)} alt="" loading="lazy" />}
                         </button>
                       ))}
                     </div>

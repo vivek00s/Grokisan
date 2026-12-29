@@ -9,6 +9,7 @@ import {
 } from '../services/deliveryService'
 import { getCart, setQuantity, removeFromCart } from '../utils/cart'
 import { toggleWishlist, shareProduct } from '../utils/wishlist'
+import { getBackendAssetUrl } from '../utils/backendUrl'
 import { showToast } from '../components/Toast'
 
 function money(v) {
@@ -122,7 +123,7 @@ export default function Cart() {
               return (
                 <div className="cart-item" key={i.productId}>
                   <Link to={`/products/${i.productId}`} className="cart-item-img" title={`View ${i.name}`}>
-                    {i.imageUrl ? <img src={i.imageUrl} alt={i.name} /> : <span>PRODUCT</span>}
+                    {i.imageUrl ? <img src={getBackendAssetUrl(i.imageUrl)} alt={i.name} /> : <span>PRODUCT</span>}
                   </Link>
                   <div className="cart-item-info">
                     <Link to={`/products/${i.productId}`} className="cart-item-name" style={{ textDecoration: 'none', color: 'inherit' }}>

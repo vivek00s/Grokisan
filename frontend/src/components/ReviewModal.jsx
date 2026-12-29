@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import ProductImage from './ProductImage'
+import { getBackendAssetUrl } from '../utils/backendUrl'
 import { submitReview, updateReview } from '../services/reviewService'
 import { sendOtp, verifyOtp } from '../services/authService'
 import { clearAuth, getToken, getUser, saveAuth } from '../utils/auth'
@@ -29,8 +30,8 @@ function ReviewAttachment({ file, url, isVideo, label, disabled, onRemove }) {
   return (
     <div className="review-attachment-row">
       {src && (isVideo
-        ? <video src={src} controls playsInline width="150" preload="metadata" aria-label={label} />
-        : <img src={src} width="72" alt={label} />)}
+        ? <video src={getBackendAssetUrl(src)} controls playsInline width="150" preload="metadata" aria-label={label} />
+        : <img src={getBackendAssetUrl(src)} width="72" alt={label} />)}
       <button type="button" className="review-remove" aria-label={`Remove ${label}`}
         disabled={disabled} onClick={onRemove}>
         Remove

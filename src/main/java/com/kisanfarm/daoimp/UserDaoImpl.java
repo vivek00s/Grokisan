@@ -55,4 +55,10 @@ public class UserDaoImpl implements UserDao {
         Number key = kh.getKey();
         return key != null ? key.longValue() : null;
     }
+
+    @Override
+    public void updateProfile(String mobile, String name, String email) {
+        jdbc.update("UPDATE users SET name = COALESCE(?, name), email = COALESCE(?, email) WHERE mobile = ?",
+                name, email, mobile);
+    }
 }
