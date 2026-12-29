@@ -160,7 +160,10 @@ image. Render can serve both the website and API from the same service URL;
 Vercel is optional. Configure a reachable MySQL database before starting the
 container; do not use `localhost` for `DB_HOST` from inside a container. Set
 deployment secrets in your container host's secret/environment settings, not
-in the image.
+in the image. The Render Blueprint uses its free web-service plan without a
+persistent disk: uploaded files are ephemeral and may be lost on restart or
+redeploy, and the service may sleep when idle. Use durable external object
+storage or a paid persistent disk before relying on production uploads.
 For local testing, put the required settings in an ignored `.env` file:
 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`,
 `OTP_PROVIDER=twofactor`, and `TWOFACTOR_API_KEY`.
@@ -174,11 +177,11 @@ docker run --name kisanfarm `
   kisanfarm:delivery_implementation
 ```
 
-Open **http://localhost:8080** to verify the app. Keep `/app/uploads` on a
-persistent volume in production, and configure database and provider secrets
-using the host's secret manager. Vercel does not run this Docker image; deploy
-the backend to a container host and, if desired, host a separate frontend on
-Vercel.
+Open **http://localhost:8080** to verify the app. For durable production
+uploads, use external object storage or a persistent volume on a paid container
+host, and configure database and provider secrets using the host's secret
+manager. Vercel does not run this Docker image; deploy the backend to a
+container host and, if desired, host a separate frontend on Vercel.
 
 ### Optional: deploy frontend separately to Vercel
 
@@ -194,10 +197,11 @@ the Spring Boot API on Render:
 3. Create a Render Blueprint from the repository's `render.yaml`. The Render
    service needs an external MySQL database; Render does not provision MySQL
    for this app. Provide the database connection values and real OTP, payment,
-   and shipping provider settings in Render's environment settings.
+   and shipping provider settings in Render's environment settings. The free
+   service may sleep when idle, and its local uploads are not persistent.
 4. Set Render's `FRONTEND_ORIGINS` to the exact Vercel origin, such as
-   `https://your-project.vercel.app`. Keep the persistent disk mounted at
-   `/app/uploads` so uploaded photos and documents survive service restarts.
+   `https://your-project.vercel.app`. Use durable external storage for
+   uploaded photos and documents.
 
 Do not use the payment provider's `mock` mode for a live store. Keep secrets
 out of Git and out of the Vercel frontend environment; only the backend's

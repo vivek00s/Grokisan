@@ -2,14 +2,10 @@ services:
   - type: web
     name: kisanfarm-delivery
     runtime: docker
-    plan: starter
+    plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /
-    disk:
-      name: kisanfarm-uploads
-      mountPath: /app/uploads
-      sizeGB: 1
     envVars:
       - key: DB_HOST
         sync: false
