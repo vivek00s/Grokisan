@@ -207,6 +207,12 @@ Do not use the payment provider's `mock` mode for a live store. Keep secrets
 out of Git and out of the Vercel frontend environment; only the backend's
 public origin belongs in `VITE_API_BASE_URL`.
 
+For a low-cost MySQL test database, Railway offers a limited monthly usage
+credit, not guaranteed unlimited free hosting. If using Railway, enable public
+TCP access and use the host and port shown in its `MYSQL_PUBLIC_URL` (not
+`localhost` or the private `MYSQLHOST`/`MYSQLPORT`) in the Render environment.
+Monitor Railway usage because charges can apply after included credits.
+
 ### Optional: live frontend development
 
 ```powershell
